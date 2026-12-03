@@ -1,21 +1,17 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import {
-  Sparkles,
-  ArrowRight,
-  BookHeart,
-  Heart,
-  Camera,
-  RotateCcw,
-} from "lucide-react";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
+import { Heart } from "lucide-react";
 import Link from "next/link";
 import Navbar from "@/components/Navbar";
 import TimeVault from "@/components/TimeVault";
 import MemoriesGallery from "@/components/MemoriesGallery";
 import BucketList from "@/components/BucketList";
 import SakuraPetals from "@/components/SakuraPetals";
+import { readFrame, position } from "@/lib/photoFrame";
+import { useSitePhotos } from "@/lib/sitePhotos";
+
 
 /* ─── Story Sequence Data ─────────────────────────────────────── */
 interface StoryStep {
@@ -25,13 +21,13 @@ interface StoryStep {
 
 const STORY_STEPS: StoryStep[] = [
   { text: "Hello babi...", image: "" },
-  { text: "Happy 25th Birthday sayo.", image: "/memory1.jpg" },
-  { text: "Narealize ko ang dami na natin memories...", image: "/memory2.jpg" },
-  { text: "Mga kulitan, labing labing, syempre pati mga away HAHA.", image: "/memory3.jpg" },
-  { text: " and syempre mas dadami pa so ginawa ko tong website for us...", image: "/memory4.jpg" },
-  { text: "Para meron tayong special place to store them and make one dahil may photobooth dito HAHA", image: "/memory5.jpg" },
+  { text: "Merry Christmas, babi.", image: "/memory1.jpg" },
+  { text: "Narealize ko, na ang dami na nating memories together...", image: "/memory2.jpg" },
+  { text: "Andun yung kulitan, labing-labing, and syempre pati mga away ehe xd lol lmao", image: "/memory3.jpg" },
+  { text: "at syempre, mas dadami pa yun. Kaya ginawa ko ito para sa atin...", image: "/memory4.jpg" },
+  { text: "Para meron tayong special place to store them and make more dahil may photobooth dito HAHA", image: "/memory5.jpg" },
   { text: "This is a place just for us. For everything we are, and everything we are going to be.", image: "/memory6.jpg" },
-  { text: "Muwah~~.", image: "/memory7.jpg" },
+  { text: "Muwah~~", image: "/memory7.jpg" },
 ];
 
 /* ─── Framer Motion variants ──────────────────────────────────── */
@@ -106,57 +102,52 @@ function SectionDivider({ label }: { label: string }) {
 
 /* ── Page ────────────────────────────────────────────────────── */
 export default function Home() {
+  const reduceMotion = useReducedMotion();
   /* ── Storybook State ── */
-  const [storyActive, setStoryActive] = useState(true);
+  const photos = useSitePhotos();
+  const [storyActive, setStoryActive] = useState(false);
+  const [introChecked, setIntroChecked] = useState(false);
+  useEffect(() => {
+    try { setStoryActive(localStorage.getItem("aiseil-intro-seen") !== "yes"); } catch { setStoryActive(true); }
+    setIntroChecked(true);
+  }, []);
+  useEffect(() => {
+    if (!introChecked || storyActive) return;
+    const section = window.location.hash;
+    if (section === "#memories" || section === "#bucket-list") {
+      document.getElementById(section.slice(1))?.scrollIntoView();
+    }
+  }, [introChecked, storyActive]);
   const [currentStep, setCurrentStep] = useState(0);
   const [displayedText, setDisplayedText] = useState("");
   const [isTyping, setIsTyping] = useState(true);
   const [showOpenButton, setShowOpenButton] = useState(false);
 
-  /* Preload images in background */
+  /* Preload the images actually selected for the story. */
   useEffect(() => {
-    STORY_STEPS.forEach((step) => {
-      if (step.image) {
-        const img = new Image();
-        img.src = step.image;
-      }
+    STORY_STEPS.forEach((step, index) => {
+      const source = readFrame(photos[`story-${index}`] || step.image).src;
+      if (source) { const img = new Image(); img.src = source; }
     });
-  }, []);
+  }, [photos]);
 
-  /* Typewriter Effect logic */
   useEffect(() => {
-    if (!storyActive) return;
+    if (!storyActive || !isTyping) return;
+    const target = STORY_STEPS[currentStep].text;
+    let index = 0;
+    const interval = setInterval(() => {
+      index += 1;
+      setDisplayedText(target.slice(0, index));
+      if (index >= target.length) setIsTyping(false);
+    }, 42);
+    return () => clearInterval(interval);
+  }, [currentStep, storyActive, isTyping]);
 
-    let timeoutId: NodeJS.Timeout;
-    let intervalId: NodeJS.Timeout;
-    const targetText = STORY_STEPS[currentStep].text;
-
-    setDisplayedText("");
-    setIsTyping(true);
-    setShowOpenButton(false);
-
-    let charIdx = 0;
-    intervalId = setInterval(() => {
-      charIdx++;
-      setDisplayedText(targetText.slice(0, charIdx));
-      if (charIdx >= targetText.length) {
-        clearInterval(intervalId);
-        setIsTyping(false);
-
-        // On Step 7: Wait exactly 2 seconds after text completes, then fade in the button
-        if (currentStep === STORY_STEPS.length - 1) {
-          timeoutId = setTimeout(() => {
-            setShowOpenButton(true);
-          }, 2000);
-        }
-      }
-    }, 42); // 42ms per character for natural poetic typing
-
-    return () => {
-      clearInterval(intervalId);
-      clearTimeout(timeoutId);
-    };
-  }, [currentStep, storyActive]);
+  useEffect(() => {
+    if (!storyActive || isTyping || currentStep !== STORY_STEPS.length - 1) return;
+    const timeout = setTimeout(() => setShowOpenButton(true), 2000);
+    return () => clearTimeout(timeout);
+  }, [currentStep, storyActive, isTyping]);
 
   /* Screen Tap Handler */
   const handleScreenTap = () => {
@@ -171,6 +162,8 @@ export default function Home() {
       setIsTyping(false);
     } else {
       // Advance to next step
+      setDisplayedText("");
+      setIsTyping(true);
       setCurrentStep((prev) => prev + 1);
     }
   };
@@ -180,10 +173,12 @@ export default function Home() {
     setCurrentStep(0);
     setDisplayedText("");
     setShowOpenButton(false);
+    setIsTyping(true);
     setStoryActive(true);
   };
 
-  const currentStepData = STORY_STEPS[currentStep];
+  const { src: image, frame } = readFrame(photos[`story-${currentStep}`] || STORY_STEPS[currentStep].image);
+  const currentStepData = { ...STORY_STEPS[currentStep], image };
 
   return (
     <>
@@ -197,19 +192,19 @@ export default function Home() {
             exit={{ opacity: 0, scale: 1.03 }}
             transition={{ duration: 0.85, ease: CUBIC }}
             onClick={handleScreenTap}
-            className="fixed inset-0 z-50 flex flex-col items-center justify-center p-6 select-none cursor-pointer overflow-hidden"
+            className="fixed inset-0 z-[100] flex flex-col items-center justify-center p-6 select-none cursor-pointer overflow-hidden bg-[#181314]"
           >
             {/* Background Images Crossfade */}
             <AnimatePresence mode="sync">
               {currentStepData.image ? (
                 <motion.div
                   key={currentStepData.image}
-                  initial={{ opacity: 0, scale: 1.06 }}
-                  animate={{ opacity: 1, scale: 1 }}
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
                   transition={{ duration: 1.0, ease: [0.22, 1, 0.36, 1] }}
                   className="absolute inset-0 bg-cover bg-center"
-                  style={{ backgroundImage: `url(${currentStepData.image})` }}
+                  style={{ backgroundImage: `url("${currentStepData.image}")`, backgroundSize: frame.fit, backgroundPosition: position(frame), backgroundRepeat: "no-repeat", backgroundColor: "#181314" }}
                 />
               ) : (
                 <motion.div
@@ -221,7 +216,7 @@ export default function Home() {
                   className="absolute inset-0"
                   style={{
                     background:
-                      "linear-gradient(135deg, #fdf2f8 0%, #fce7f3 40%, #fed7aa 75%, #fbcfe8 100%)",
+                      "#e9e2dd",
                   }}
                 />
               )}
@@ -231,8 +226,8 @@ export default function Home() {
             <div
               className={`absolute inset-0 transition-colors duration-700 ${
                 currentStepData.image
-                  ? "bg-black/60 backdrop-blur-[1px]"
-                  : "bg-white/30 backdrop-blur-[0.5px]"
+                  ? "bg-black/60"
+                  : "bg-white/10"
               }`}
             />
 
@@ -246,8 +241,6 @@ export default function Home() {
               }}
             />
 
-            {/* Floating sakura petals on intro */}
-            <SakuraPetals />
 
             {/* Top Step Progress Indicator */}
             <div className="absolute top-7 left-1/2 -translate-x-1/2 flex items-center gap-1.5 z-20">
@@ -256,7 +249,7 @@ export default function Home() {
                   key={idx}
                   className={`h-1 rounded-full transition-all duration-300 ${
                     idx === currentStep
-                      ? "w-7 bg-pink-400 shadow-sm shadow-pink-300"
+                      ? "w-7 bg-white"
                       : idx < currentStep
                       ? currentStepData.image
                         ? "w-2.5 bg-white/70"
@@ -270,12 +263,12 @@ export default function Home() {
             </div>
 
             {/* Story Text Box */}
-            <div className="relative z-10 max-w-2xl text-center px-4 flex flex-col items-center">
+            <div className="relative z-10 w-full max-w-2xl text-center px-4 flex flex-col items-center">
               <h2
-                className={`text-2xl sm:text-4xl md:text-5xl font-bold leading-relaxed tracking-tight ${
+                className={`text-3xl sm:text-4xl md:text-5xl font-normal leading-relaxed tracking-tight ${
                   currentStepData.image
                     ? "text-white drop-shadow-[0_4px_24px_rgba(0,0,0,0.7)]"
-                    : "text-[#881337]"
+                    : "text-[#493c39]"
                 }`}
                 style={{ fontFamily: "'Playfair Display', Georgia, serif" }}
               >
@@ -293,38 +286,29 @@ export default function Home() {
               <AnimatePresence>
                 {currentStep === 7 && showOpenButton && (
                   <motion.div
-                    initial={{ opacity: 0, y: 22, scale: 0.94 }}
+                    initial={{ opacity: 0, y: reduceMotion ? 0 : 24 }}
                     animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: 10 }}
-                    transition={{ duration: 0.6, ease: CUBIC }}
-                    className="mt-8"
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: reduceMotion ? 0 : 0.7, ease: CUBIC }}
+                    className="intro-reveal"
                   >
                     <motion.button
                       type="button"
-                      whileHover={{
-                        scale: 1.05,
-                        boxShadow: "0 12px 42px rgba(236,72,153,0.5)",
-                      }}
-                      whileTap={{ scale: 0.97 }}
+                      whileHover={reduceMotion ? undefined : { y: -3 }}
+                      whileTap={reduceMotion ? undefined : { scale: 0.98 }}
                       onClick={(e) => {
                         e.stopPropagation();
+                        try { localStorage.setItem("aiseil-intro-seen", "yes"); } catch {}
                         setStoryActive(false);
                       }}
-                      className="px-8 py-3.5 rounded-2xl font-semibold text-white flex items-center gap-2.5 transition-all cursor-pointer"
-                      style={{
-                        background: "rgba(255, 255, 255, 0.22)",
-                        backdropFilter: "blur(20px)",
-                        WebkitBackdropFilter: "blur(20px)",
-                        border: "1px solid rgba(255, 255, 255, 0.4)",
-                        boxShadow: "0 10px 36px rgba(236,72,153,0.35)",
-                      }}
+                      className="intro-open-button"
                       aria-label="Open Our Scrapbook"
                     >
-                      <BookHeart size={18} />
-                      <span className="text-sm tracking-wide">
+
+                      <span>
                         Open Our Scrapbook
                       </span>
-                      <Sparkles size={16} />
+
                     </motion.button>
                   </motion.div>
                 )}
@@ -347,6 +331,7 @@ export default function Home() {
         )}
       </AnimatePresence>
 
+      {introChecked && !storyActive && <>
       {/* ── Background radial blobs ───────────────────────────── */}
       <div
         className="fixed inset-0 -z-10 overflow-hidden pointer-events-none"
@@ -375,8 +360,9 @@ export default function Home() {
         />
       </div>
 
-      {/* Floating sakura petals on main page */}
+      {/* Floating sakura flowers */}
       <SakuraPetals />
+
 
       <Navbar />
 
@@ -400,18 +386,18 @@ export default function Home() {
                 color: "var(--text-body)",
               }}
             >
-              <Sparkles size={11} strokeWidth={2} />
-              Our Little World
-              <Sparkles size={11} strokeWidth={2} />
+
+              A Christmas gift for Aiseil
+
             </motion.div>
 
             <button
               type="button"
               onClick={handleReplayStory}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[10.5px] font-semibold text-pink-600 dark:text-pink-300 bg-pink-100/60 dark:bg-pink-950/40 border border-pink-200/60 hover:scale-104 transition-all"
-              title="Replay the birthday intro story"
+              title="Replay the Christmas story"
             >
-              <RotateCcw size={10} />
+
               Replay Intro
             </button>
           </div>
@@ -434,7 +420,7 @@ export default function Home() {
               className="italic"
               style={{
                 background:
-                  "linear-gradient(135deg, #f472b6 0%, #ec4899 45%, #fb7185 100%)",
+                  "var(--text-heading)",
                 WebkitBackgroundClip: "text",
                 WebkitTextFillColor: "transparent",
                 backgroundClip: "text",
@@ -452,8 +438,7 @@ export default function Home() {
             className="mt-5 max-w-md text-base sm:text-[1.05rem] font-light leading-relaxed"
             style={{ color: "var(--text-muted)" }}
           >
-            A private scrapbook to hold all the tiny, beautiful things — our
-            dates, adventures, and sweetest memories together.
+            A little place for our favorite memories, and all the ones we have yet to make.
           </motion.p>
 
           {/* CTA buttons */}
@@ -463,34 +448,9 @@ export default function Home() {
             animate="visible"
             className="mt-8 flex items-center gap-3 flex-wrap justify-center"
           >
-            <a
-              href="#memories"
-              className="flex items-center gap-2 px-6 py-3 rounded-2xl text-sm font-semibold text-white transition-all duration-300 hover:scale-104 shadow-lg hover:shadow-pink-400/40"
-              style={{
-                background: "linear-gradient(135deg, #f472b6 0%, #ec4899 100%)",
-                boxShadow: "0 4px 20px rgba(236,72,153,0.32)",
-              }}
-              aria-label="Explore our memories"
-            >
-              <BookHeart size={15} strokeWidth={2} />
-              Explore Our Memories
-            </a>
+            <a className="keepsake-button album-cover" href="#memories">Explore our memories</a>
 
-            <Link
-              href="/photobooth"
-              className="flex items-center gap-2 px-6 py-3 rounded-2xl text-sm font-semibold transition-all duration-300 hover:scale-104"
-              style={{
-                background: "var(--bg-glass)",
-                backdropFilter: "blur(12px)",
-                border: "1px solid var(--border-glass)",
-                color: "var(--text-body)",
-              }}
-              aria-label="Open photobooth studio"
-            >
-              <Camera size={15} strokeWidth={2} />
-              Open Photobooth
-              <ArrowRight size={14} strokeWidth={2} />
-            </Link>
+            <Link className="keepsake-button booth-ticket" href="/photobooth">Open photobooth</Link>
           </motion.div>
 
           {/* Time Together counter */}
@@ -534,6 +494,7 @@ export default function Home() {
           </motion.div>
         </footer>
       </main>
+      </>}
     </>
   );
 }

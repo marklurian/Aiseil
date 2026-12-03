@@ -1,6 +1,5 @@
 "use client";
-
-import { motion } from "framer-motion";
+import type { CSSProperties } from "react";
 
 /* ── Custom sakura petal SVG ──────────────────────────────────── */
 function SakuraPetal({ size = 36 }: { size?: number }) {
@@ -20,7 +19,7 @@ function SakuraPetal({ size = 36 }: { size?: number }) {
           cy="24"
           rx="13"
           ry="22"
-          fill="var(--petal-color)"
+          fill="#f3a9c5"
           opacity="0.88"
           style={{
             transformOrigin: "50px 50px",
@@ -29,7 +28,7 @@ function SakuraPetal({ size = 36 }: { size?: number }) {
         />
       ))}
       {/* Stamen center */}
-      <circle cx="50" cy="50" r="9" fill="var(--petal-center)" opacity="0.75" />
+      <circle cx="50" cy="50" r="9" fill="#ffe0c3" opacity="0.9" />
       <circle cx="50" cy="50" r="4" fill="white" opacity="0.55" />
     </svg>
   );
@@ -57,26 +56,20 @@ export default function SakuraPetals() {
       aria-hidden="true"
     >
       {PETALS.map((p, i) => (
-        <motion.div
+        <div
           key={i}
-          className="absolute bottom-0"
-          style={{ left: p.left }}
-          animate={{
-            y: [0, -180, -360],
-            x: [0, 14, -8, 10, 0],
-            opacity: [0, 0.7, 0.6, 0.55, 0],
-            rotate: [0, 90, 200, 310, 400],
-          }}
-          transition={{
-            duration: p.duration,
-            delay: p.delay,
-            repeat: Infinity,
-            repeatDelay: p.delay * 0.6 + 1.5,
-            ease: "easeInOut",
-          }}
+          className="sakura-flower absolute bottom-0"
+          style={{
+            left: p.left,
+            animationDuration: `${p.duration}s`,
+            animationDelay: `-${(i / PETALS.length) * p.duration}s`,
+            "--sakura-phase": i / PETALS.length,
+          } as CSSProperties}
         >
-          <SakuraPetal size={p.size} />
-        </motion.div>
+          <span className="sakura-sway" style={{ animationDelay: `-${p.delay}s` }}>
+            <SakuraPetal size={p.size} />
+          </span>
+        </div>
       ))}
     </div>
   );

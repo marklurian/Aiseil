@@ -1,11 +1,10 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { Camera, Sparkles, ArrowLeft, Heart } from "lucide-react";
+import { Camera, ArrowLeft, Heart } from "lucide-react";
 import Link from "next/link";
 import Navbar from "@/components/Navbar";
 import Photobooth from "@/components/Photobooth";
-import SakuraPetals from "@/components/SakuraPetals";
 
 const CUBIC: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
@@ -40,9 +39,6 @@ export default function PhotoboothPage() {
         />
       </div>
 
-      {/* Floating sakura petals */}
-      <SakuraPetals />
-
       <Navbar />
 
       <main className="relative z-10 flex flex-col min-h-screen px-4 sm:px-6 pt-28 pb-16">
@@ -74,7 +70,6 @@ export default function PhotoboothPage() {
                 color: "var(--text-label)",
               }}
             >
-              <Sparkles size={11} />
               Studio Booth
             </motion.div>
           </div>

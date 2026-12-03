@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { supabase } from "@/lib/supabase";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Heart,
@@ -13,7 +14,7 @@ import {
 } from "lucide-react";
 
 interface ScrapbookCard {
-  id: number;
+  id: number | string;
   text: string;
   done: boolean;
   color: string;
@@ -154,27 +155,103 @@ function CardAttachment({ type }: { type: ScrapbookCard["tapeType"] }) {
 
 export default function BucketList() {
   const [items, setItems] = useState<ScrapbookCard[]>(INITIAL_SCRAPBOOK_ITEMS);
+  const [loaded, setLoaded] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [pending, setPending] = useState<{ card: ScrapbookCard; hidden: boolean } | null>(null);
   const [newText, setNewText] = useState("");
   const [selectedColorIdx, setSelectedColorIdx] = useState(0);
   const [isAdding, setIsAdding] = useState(false);
 
-  const toggleDone = (id: number) => {
-    setItems((prev) =>
-      prev.map((item) =>
-        item.id === id
-          ? {
-              ...item,
-              done: !item.done,
-              dateCompleted: !item.done ? "Just Now!" : undefined,
-            }
-          : item
-      )
-    );
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      const { data, error } = await supabase.from("site_photos").select("slot,url").like("slot", "bucket-item-%");
+      if (!active) return;
+      if (error) {
+        setMessage("Couldn’t load your bucket list. Refresh to try again.");
+        return;
+      }
+      const saved = new Map<string, { card: ScrapbookCard; hidden: boolean }>();
+      for (const row of data) {
+        try {
+          const entry = JSON.parse(row.url);
+          if (entry?.card && (typeof entry.card.id === "number" || typeof entry.card.id === "string") && typeof entry.card.text === "string") {
+            saved.set(String(entry.card.id), entry);
+          }
+        } catch { /* Ignore unrelated or invalid records. */ }
+      }
+      const merged = INITIAL_SCRAPBOOK_ITEMS.flatMap((card) => {
+        const entry = saved.get(String(card.id));
+        saved.delete(String(card.id));
+        return entry?.hidden ? [] : [entry?.card ?? card];
+      });
+      for (const entry of saved.values()) if (!entry.hidden) merged.push(entry.card);
+      setItems(merged);
+      setLoaded(true);
+    }
+    void load();
+    return () => { active = false; };
+  }, []);
+
+  async function persist(card: ScrapbookCard, hidden: boolean) {
+    setBusy(true);
+    setMessage("");
+    try {
+      const { data, error: authError } = await supabase.auth.getSession();
+      if (authError) throw authError;
+      if (!data.session) {
+        setPending({ card, hidden });
+        return;
+      }
+      const { error } = await supabase.from("site_photos").upsert({
+        slot: `bucket-item-${card.id}`,
+        url: JSON.stringify({ card, hidden }),
+        updated_at: new Date().toISOString(),
+      });
+      if (error) throw error;
+      setItems((current) => {
+        if (hidden) return current.filter((item) => item.id !== card.id);
+        return current.some((item) => item.id === card.id)
+          ? current.map((item) => item.id === card.id ? card : item)
+          : [...current, card];
+      });
+      setPending(null);
+      if (!hidden && isAdding) { setNewText(""); setIsAdding(false); }
+    } catch {
+      setMessage("Couldn’t save this change. Check your connection and editing access, then try again.");
+    } finally { setBusy(false); }
+  }
+
+  async function signIn(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!pending) return;
+    const form = new FormData(event.currentTarget);
+    setBusy(true);
+    setMessage("");
+    try {
+      const { error } = await supabase.auth.signInWithPassword({
+        email: String(form.get("email")).trim(),
+        password: String(form.get("password")),
+      });
+      if (error) throw error;
+      await persist(pending.card, pending.hidden);
+    } catch {
+      setMessage("Couldn’t sign in. Check your email and password.");
+      setBusy(false);
+    }
+  }
+
+  const toggleDone = (id: number | string) => {
+    const item = items.find((card) => card.id === id);
+    if (!item || busy || !loaded || pending) return;
+    void persist({ ...item, done: !item.done, dateCompleted: !item.done ? "Just Now!" : undefined }, false);
   };
 
-  const removeItem = (id: number, e: React.MouseEvent) => {
+  const removeItem = (id: number | string, e: React.MouseEvent) => {
     e.stopPropagation();
-    setItems((prev) => prev.filter((item) => item.id !== id));
+    const item = items.find((card) => card.id === id);
+    if (item && !busy && loaded && !pending) void persist(item, true);
   };
 
   const addItem = (e: React.FormEvent) => {
@@ -194,7 +271,7 @@ export default function BucketList() {
     ];
 
     const newCard: ScrapbookCard = {
-      id: Date.now(),
+      id: crypto.randomUUID(),
       text,
       done: false,
       color: chosenColor.bg,
@@ -203,9 +280,7 @@ export default function BucketList() {
       rotation: rotations[Math.floor(Math.random() * rotations.length)],
     };
 
-    setItems((prev) => [...prev, newCard]);
-    setNewText("");
-    setIsAdding(false);
+    if (!busy && loaded && !pending) void persist(newCard, false);
   };
 
   const completedCount = items.filter((i) => i.done).length;
@@ -217,6 +292,16 @@ export default function BucketList() {
       className="mx-auto w-full max-w-5xl py-12 px-2"
       aria-label="Our Scrapbook Bucket List"
     >
+      {pending && (
+        <form className="bucket-signin" onSubmit={signIn}>
+          <p>Sign in to save changes to your bucket list.</p>
+          <label>Email<input name="email" type="email" autoComplete="username" required /></label>
+          <label>Password<input name="password" type="password" autoComplete="current-password" required /></label>
+          <div><button type="submit" disabled={busy}>Sign in and save</button>{" "}
+          <button type="button" disabled={busy} onClick={() => setPending(null)}>Cancel</button></div>
+        </form>
+      )}
+      {message && <p role="alert" className="bucket-message">{message}</p>}
       {/* ── Section Header ── */}
       <div className="flex flex-col items-center text-center mb-10">
         <motion.div
@@ -285,7 +370,7 @@ export default function BucketList() {
       >
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 pt-3">
           <AnimatePresence>
-            {items.map((item, index) => {
+            {items.map((item) => {
               return (
                 <motion.div
                   key={item.id}
@@ -307,6 +392,12 @@ export default function BucketList() {
                     }}
                     role="button"
                     tabIndex={0}
+                    onKeyDown={(event) => {
+                      if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {
+                        event.preventDefault();
+                        toggleDone(item.id);
+                      }
+                    }}
                     aria-pressed={item.done}
                     aria-label={`Toggle bucket list item: ${item.text}`}
                   >
@@ -351,8 +442,9 @@ export default function BucketList() {
                       {/* Delete icon */}
                       <button
                         type="button"
+                        disabled={!loaded || busy || !!pending}
                         onClick={(e) => removeItem(item.id, e)}
-                        className="opacity-0 group-hover:opacity-100 transition-opacity p-1 text-neutral-400 hover:text-rose-600 rounded-md hover:bg-black/5"
+                        className="opacity-0 group-hover:opacity-100 focus:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity p-1 text-neutral-400 hover:text-rose-600 rounded-md hover:bg-black/5"
                         title="Remove note"
                         aria-label="Remove bucket list note"
                       >
@@ -370,6 +462,7 @@ export default function BucketList() {
             {!isAdding ? (
               <button
                 type="button"
+                disabled={!loaded || busy || !!pending}
                 onClick={() => setIsAdding(true)}
                 className="w-full rounded-2xl p-6 min-h-[170px] border-2 border-dashed border-pink-300/70 hover:border-pink-500 bg-pink-50/30 hover:bg-pink-50/60 transition-all flex flex-col items-center justify-center gap-2 group text-pink-700 dark:text-pink-300"
               >
@@ -427,6 +520,7 @@ export default function BucketList() {
                     </button>
                     <button
                       type="submit"
+                      disabled={!loaded || busy || !!pending}
                       className="px-3 py-1 bg-pink-500 hover:bg-pink-600 text-white rounded-xl text-xs font-semibold shadow-xs"
                     >
                       Pin Card

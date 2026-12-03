@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import { cookies } from "next/headers";
+import { matches, sessionToken } from "@/lib/access";
 import { ThemeProvider } from "@/components/ThemeProvider";
 
 export const metadata: Metadata = {
@@ -14,7 +16,8 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const unlocked = matches((await cookies()).get("scrapbook_access")?.value || "", sessionToken());
   return (
     <html lang="en" className="h-full scroll-smooth">
       <head>
@@ -26,7 +29,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         />
       </head>
       <body className="min-h-full flex flex-col antialiased">
-        <ThemeProvider>{children}</ThemeProvider>
+        <ThemeProvider>{unlocked ? children : <main className="unlock-screen"><div className="unlock-card"><p className="unlock-eyebrow">A little place for us</p><h1>For my babi, always</h1><p>Enter mo password. Alam mo yan.</p><form action="/api/unlock" method="post"><label htmlFor="password">Password</label><input id="password" name="password" type="password" required autoComplete="current-password" /><button type="submit">Open our scrapbook</button></form><p className="unlock-hint">Hint: You want to live here</p></div></main>}</ThemeProvider>
       </body>
     </html>
   );

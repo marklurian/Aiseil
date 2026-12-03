@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { Heart, Sparkles, Sun, Moon, BookHeart } from "lucide-react";
+import { Heart, Sun, Moon } from "lucide-react";
 import Link from "next/link";
 import { useTheme } from "@/components/ThemeProvider";
 
@@ -103,21 +103,6 @@ export default function Navbar() {
               </motion.div>
             </motion.button>
 
-            {/* CTA */}
-            <motion.button
-              whileHover={{ scale: 1.04, boxShadow: "0 6px 20px rgba(236,72,153,0.38)" }}
-              whileTap={{ scale: 0.96 }}
-              id="nav-add-memory-btn"
-              className="hidden sm:flex items-center gap-1.5 px-4 py-2 rounded-xl text-sm font-semibold text-white transition-all duration-300"
-              style={{
-                background: "linear-gradient(135deg, #f472b6 0%, #ec4899 100%)",
-                boxShadow: "0 4px 14px rgba(236,72,153,0.3)",
-              }}
-              aria-label="Add a new memory"
-            >
-              <BookHeart size={14} strokeWidth={2} />
-              Add Memory
-            </motion.button>
           </div>
         </div>
       </div>

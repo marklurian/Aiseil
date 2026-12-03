@@ -34,3 +34,13 @@ You can check out [the Next.js GitHub repository](https://github.com/vercel/next
 The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+
+## Photo admin setup
+
+The `/admin` page replaces the seven story photos and six gallery photos using Supabase Storage. It uses the existing `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` environment variables. The site continues to show the bundled images until replacements are uploaded.
+
+1. In Supabase Authentication, create a user with an email and password and copy its user UUID. Disable public signups if they are not needed.
+2. Run `supabase/site-photos.sql` in the project's SQL Editor. Then run the final commented INSERT in that file with your user's UUID. Only users listed in `site_admins` may upload or change photo slots.
+3. Sign in at `/admin` and select a replacement image. Photos are publicly readable because they appear on the website. Uploads accept JPEG, PNG and WebP up to 10 MB.
+
+Replacing a photo creates a new storage object. Old objects remain in the `site-photos` bucket and can be removed in the Supabase dashboard when no longer needed. The SQL is intended for initial setup; do not rerun its CREATE POLICY statements unchanged.

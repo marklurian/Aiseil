@@ -4,92 +4,24 @@ import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Heart,
-  Sparkles,
-  Camera,
-  ArrowRight,
   X,
   Calendar,
   MapPin,
-  Eye,
 } from "lucide-react";
 import Link from "next/link";
-
-interface MemoryPolaroid {
-  id: string;
-  src: string;
-  caption: string;
-  date: string;
-  location?: string;
-  note?: string;
-  rotation: string;
-  tapeColor: string;
-}
-
-const MEMORIES: MemoryPolaroid[] = [
-  {
-    id: "beach-walk",
-    src: "/memories/sunset_beach.jpg",
-    caption: "Sunset Beach Stroll",
-    date: "October 2023",
-    location: "Coastline Walk",
-    note: "Golden hour was breathtaking, but watching you laugh at the incoming waves was my absolute favorite part.",
-    rotation: "-rotate-2",
-    tapeColor: "rgba(254, 215, 170, 0.75)", // peach washi
-  },
-  {
-    id: "cafe-date",
-    src: "/memories/cafe_date.jpg",
-    caption: "Sunny Morning Cafe Date",
-    date: "November 2023",
-    location: "Little Corner Cafe",
-    note: "Two heart lattes, warm strawberry shortcake, and endless quiet conversations about our dreams.",
-    rotation: "rotate-2",
-    tapeColor: "rgba(251, 207, 232, 0.75)", // pink washi
-  },
-  {
-    id: "stargazing",
-    src: "/memories/stargazing.jpg",
-    caption: "Stargazing & Fairy Lights",
-    date: "February 2024",
-    location: "Pine Ridge Overlook",
-    note: "Wrapped under one big wool blanket, lantern glowing, pointing out constellations until 3 AM.",
-    rotation: "-rotate-1",
-    tapeColor: "rgba(221, 214, 254, 0.75)", // lilac washi
-  },
-  {
-    id: "cherry-blossom",
-    src: "/memories/cherry_blossom.jpg",
-    caption: "Cherry Blossoms in Spring",
-    date: "April 2024",
-    location: "Sakura Garden Walk",
-    note: "Pink petals raining softly everywhere. You put a little blossom in my hair and took my hand.",
-    rotation: "rotate-3",
-    tapeColor: "rgba(254, 205, 211, 0.75)", // rose washi
-  },
-  {
-    id: "autumn-walk",
-    src: "/memories/autumn_walk.jpg",
-    caption: "Golden Autumn Afternoon",
-    date: "September 2024",
-    location: "Maple Park",
-    note: "Crunching leaves, warm sweaters, and that cozy golden light that makes everything feel eternal.",
-    rotation: "-rotate-2",
-    tapeColor: "rgba(254, 240, 138, 0.75)", // yellow washi
-  },
-  {
-    id: "road-trip",
-    src: "/memories/road_trip.jpg",
-    caption: "Spontaneous Mountain Road Trip",
-    date: "June 2024",
-    location: "Sunrise Mountain Pass",
-    note: "Windows rolled down, favorite songs blasting, nowhere to be except together on the open road.",
-    rotation: "rotate-1",
-    tapeColor: "rgba(187, 247, 208, 0.75)", // sage washi
-  },
-];
+import { readFrame, position } from "@/lib/photoFrame";
+import { useMemories, type Memory } from "@/lib/useMemories";
+import { useSitePhotosState } from "@/lib/sitePhotos";
+import MomentDialog from "@/components/MomentDialog";
 
 export default function MemoriesGallery() {
-  const [selected, setSelected] = useState<MemoryPolaroid | null>(null);
+  const { photos: savedPhotos, status, retry } = useSitePhotosState();
+  const [changes, setChanges] = useState<Record<string, string>>({});
+  const photos = { ...savedPhotos, ...changes };
+  const memories = useMemories(photos);
+  const [editing, setEditing] = useState<Memory | "new" | null>(null);
+  const [notice, setNotice] = useState("");
+  const [selected, setSelected] = useState<Memory | null>(null);
   const [liked, setLiked] = useState<Record<string, boolean>>({});
 
   const toggleLike = (id: string, e: React.MouseEvent) => {
@@ -100,7 +32,7 @@ export default function MemoriesGallery() {
   return (
     <section
       id="memories"
-      className="mx-auto w-full max-w-5xl pt-10 pb-20 px-2"
+      className="mx-auto w-full max-w-5xl scroll-mt-24 pt-10 pb-20 px-2"
       aria-label="Our Memories Gallery"
     >
       {/* ── Section Header ── */}
@@ -116,9 +48,9 @@ export default function MemoriesGallery() {
             color: "var(--text-label)",
           }}
         >
-          <Camera size={12} />
+
           Polaroid Collection
-          <Sparkles size={11} />
+
         </motion.div>
 
         <h2
@@ -137,20 +69,24 @@ export default function MemoriesGallery() {
           Scattered polaroids from our favorite dates, sunny mornings, and late-night adventures together.
         </p>
 
-        {/* Link to Photobooth CTA */}
-        <Link
-          href="/photobooth"
-          className="mt-4 inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded-2xl text-pink-600 dark:text-pink-300 hover:text-pink-700 bg-pink-100/50 dark:bg-pink-950/40 border border-pink-200/60 dark:border-pink-800/40 transition-all hover:scale-103"
-        >
-          <Camera size={13} />
-          Take new prints in Date Night Photobooth
-          <ArrowRight size={13} />
-        </Link>
+        <div className="moment-gallery-actions">
+          <button type="button" className="keepsake-button album-cover" disabled={status !== "ready"} onClick={() => setEditing("new")}>
+            Add moments
+          </button>
+          <Link href="/photobooth" className="keepsake-button booth-ticket">Take a photo together</Link>
+        </div>
+        {notice && <p className="moment-notice" role="status">{notice}</p>}
       </div>
 
       {/* ── Scattered Masonry Grid ── */}
-      <div className="columns-1 sm:columns-2 lg:columns-3 gap-6 space-y-6">
-        {MEMORIES.map((item, index) => {
+      {status === "loading" && <p role="status" className="moment-loading">Loading your moments…</p>}
+      {status === "error" && <div role="alert" className="moment-loading">
+        <p>Couldn’t load your moments. Please check your connection.</p>
+        <button type="button" onClick={retry}>Try again</button>
+      </div>}
+      {status === "ready" && <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-9 pt-3">
+        {memories.map((item, index) => {
+          const { src, frame } = readFrame(photos[item.slot] || item.src);
           const isLiked = liked[item.id];
           return (
             <motion.div
@@ -158,14 +94,13 @@ export default function MemoriesGallery() {
               initial={{ opacity: 0, y: 30 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, margin: "-40px" }}
-              transition={{ delay: index * 0.08, duration: 0.5 }}
+              transition={{ delay: Math.min(index * 0.08, 0.32), duration: 0.5 }}
               className="break-inside-avoid"
             >
               <div
-                onClick={() => setSelected(item)}
-                className={`relative group cursor-pointer rounded-2xl bg-white dark:bg-neutral-900 transition-all duration-300 transform ${item.rotation} hover:rotate-0 hover:scale-103 hover:z-20`}
+                className={`relative group rounded-2xl bg-white dark:bg-neutral-900 transition-transform duration-300 ${item.rotation} hover:rotate-0 focus-within:rotate-0`}
                 style={{
-                  padding: "12px 12px 28px",
+                  padding: "12px 12px 10px",
                   border: "1px solid rgba(244, 114, 182, 0.32)",
                   boxShadow:
                     "0 14px 36px rgba(244, 114, 182, 0.16), 0 4px 14px rgba(0, 0, 0, 0.06)",
@@ -185,18 +120,17 @@ export default function MemoriesGallery() {
 
                 {/* Photo Container */}
                 <div className="relative w-full rounded-xl overflow-hidden aspect-[4/3] bg-pink-50/50">
-                  <img
-                    src={item.src}
-                    alt={item.caption}
-                    className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                    loading="lazy"
-                  />
-
-                  {/* Hover overlay hint */}
-                  <div className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100">
-                    <span className="bg-white/90 dark:bg-neutral-900/90 text-neutral-800 dark:text-neutral-100 text-[11px] font-semibold px-3 py-1 rounded-full shadow-md flex items-center gap-1.5 backdrop-blur-xs">
-                      <Eye size={12} /> View Memory
-                    </span>
+                  <button className="moment-photo-open" type="button"
+                    aria-label={`View ${item.caption}`} onClick={() => setSelected(item)}>
+                    <img src={src} alt="" style={{ objectPosition: position(frame), objectFit: frame.fit }}
+                      className="w-full h-full" loading="lazy" />
+                  </button>
+                  <div className="moment-photo-actions">
+                    <span className="moment-view-label" aria-hidden="true">View memory</span>
+                    <button type="button" className="moment-edit-tab"
+                      aria-label={`Edit ${item.caption}`} onClick={() => setEditing(item)}>
+                      Edit
+                    </button>
                   </div>
 
                   {/* Little Heart Like Badge */}
@@ -204,13 +138,14 @@ export default function MemoriesGallery() {
                     type="button"
                     onClick={(e) => toggleLike(item.id, e)}
                     className="absolute top-2.5 right-2.5 w-7 h-7 rounded-full bg-white/80 dark:bg-neutral-800/80 backdrop-blur-md flex items-center justify-center shadow-xs transition-transform active:scale-80 hover:scale-110"
-                    aria-label="Like memory"
+                    aria-label={isLiked ? "Unlike memory" : "Like memory"}
+                    aria-pressed={!!isLiked}
                   >
                     <Heart
                       size={13}
                       className={
                         isLiked
-                          ? "text-rose-500 fill-rose-500"
+                          ? "liked-heart text-rose-500 fill-rose-500"
                           : "text-neutral-400 dark:text-neutral-500"
                       }
                     />
@@ -242,7 +177,7 @@ export default function MemoriesGallery() {
             </motion.div>
           );
         })}
-      </div>
+      </div>}
 
       {/* ── Fullscreen Polaroid Modal ── */}
       <AnimatePresence>
@@ -279,7 +214,7 @@ export default function MemoriesGallery() {
               {/* Photo */}
               <div className="w-full rounded-2xl overflow-hidden bg-neutral-100 dark:bg-neutral-800 shadow-inner">
                 <img
-                  src={selected.src}
+                  src={readFrame(photos[selected.slot] || selected.src).src}
                   alt={selected.caption}
                   className="w-full max-h-[58vh] object-contain"
                 />
@@ -316,6 +251,17 @@ export default function MemoriesGallery() {
           </motion.div>
         )}
       </AnimatePresence>
+      {editing && (
+        <MomentDialog
+          memory={editing === "new" ? undefined : editing}
+          photo={editing === "new" ? undefined : photos[editing.slot] || editing.src}
+          close={() => setEditing(null)}
+          onSaved={(rows, message) => {
+            setChanges((current) => ({ ...current, ...rows }));
+            setNotice(message);
+          }}
+        />
+      )}
     </section>
   );
 }

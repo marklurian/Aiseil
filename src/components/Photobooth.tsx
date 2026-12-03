@@ -2,19 +2,16 @@
 
 import { useState, useRef, useCallback, useEffect } from "react";
 import Webcam from "react-webcam";
-import { v4 as uuidv4 } from "uuid";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Camera,
   Film,
   RotateCcw,
-  CloudUpload,
   Download,
   SlidersHorizontal,
   ImageIcon,
   Loader2,
   CheckCircle2,
-  AlertCircle,
   Timer,
   Layout,
   X,
@@ -25,6 +22,11 @@ import {
   Type,
 } from "lucide-react";
 import { supabase, BUCKET } from "@/lib/supabase";
+import { useSitePhotos } from "@/lib/sitePhotos";
+import { useMemories } from "@/lib/useMemories";
+import { readFrame } from "@/lib/photoFrame";
+import Link from "next/link";
+import MomentDialog from "@/components/MomentDialog";
 
 /* ─── Personalisation Defaults ─────────────────────────────────── */
 const DEFAULT_NAMES = "Mark + Aiseil";
@@ -65,7 +67,7 @@ interface GalleryPhoto {
   createdAt?: string | null;
 }
 
-type Phase = "idle" | "shooting" | "rendering" | "preview" | "saving";
+type Phase = "idle" | "shooting" | "rendering" | "preview";
 
 /* ─── Utilities ───────────────────────────────────────────────── */
 const sleep = (ms: number) => new Promise<void>((res) => setTimeout(res, ms));
@@ -514,11 +516,23 @@ export default function Photobooth() {
   const [activeFilter, setActiveFilter] = useState(FILM_FILTERS[0]);
   const [paperColor, setPaperColor] = useState("#faf7f2");
   const [customQuote, setCustomQuote] = useState(DEFAULT_QUOTE);
-  const [gallery, setGallery] = useState<GalleryPhoto[]>([]);
+  const [legacyPrints, setLegacyPrints] = useState<GalleryPhoto[]>([]);
+  const [publishing, setPublishing] = useState<{ id: string; file: File; preview: string } | null>(null);
+  const [publishedRows, setPublishedRows] = useState<Record<string, string>>({});
+  const savedPhotos = useSitePhotos();
+  const photos = { ...savedPhotos, ...publishedRows };
+  const gallery = [
+    ...useMemories(photos).filter((memory) => memory.source === "photobooth").map((memory) => ({
+      name: memory.id,
+      url: readFrame(photos[memory.slot] || memory.src).src,
+      createdAt: memory.createdAt,
+    })),
+    ...legacyPrints,
+  ].sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? "")).slice(0, 30);
   const [loadingGallery, setLoadingGallery] = useState(true);
   const [cameraReady, setCameraReady] = useState(false);
   const [cameraError, setCameraError] = useState(false);
-  const [saveStatus, setSaveStatus] = useState<"idle" | "success" | "error">("idle");
+  const [saveStatus, setSaveStatus] = useState<"idle" | "success">("idle");
   const [selectedPhoto, setSelectedPhoto] = useState<GalleryPhoto | null>(null);
 
   /* Preload Google Fonts on mount */
@@ -553,7 +567,7 @@ export default function Photobooth() {
       });
 
       if (!error && data) {
-        setGallery(
+        setLegacyPrints(
           data
             .filter((f) => f.name !== ".emptyFolderPlaceholder")
             .map((f) => ({
@@ -699,26 +713,11 @@ export default function Photobooth() {
     setPhase("preview");
   }, [doRender]);
 
-  /* ── Save to Supabase ─────────────────────────────────────────── */
-  const handleSave = useCallback(async () => {
-    if (!renderedUrl) return;
-    setPhase("saving");
-    try {
-      const blob = dataURLtoBlob(renderedUrl);
-      const filename = `${templateRef.current}-${uuidv4()}.jpg`;
-      const { error } = await supabase.storage
-        .from(BUCKET)
-        .upload(filename, blob, { contentType: "image/jpeg", upsert: false });
-
-      if (error) throw error;
-      setSaveStatus("success");
-      await fetchGallery();
-    } catch {
-      setSaveStatus("error");
-    } finally {
-      setPhase("preview");
-    }
-  }, [renderedUrl, fetchGallery]);
+  function openPublishDialog() {
+    if (!renderedUrl || publishing || saveStatus === "success") return;
+    const file = new File([dataURLtoBlob(renderedUrl)], "photobooth-print.jpg", { type: "image/jpeg" });
+    setPublishing({ id: crypto.randomUUID(), file, preview: renderedUrl });
+  }
 
   /* ── Download direct JPEG ────────────────────────────────────── */
   const handleDownload = useCallback(() => {
@@ -744,7 +743,7 @@ export default function Photobooth() {
   };
 
   const isShooting = phase === "shooting" || phase === "rendering";
-  const isPreview = phase === "preview" || phase === "saving";
+  const isPreview = phase === "preview";
 
   return (
     <>
@@ -1285,7 +1284,6 @@ export default function Photobooth() {
                     whileHover={{ scale: 1.02 }}
                     whileTap={{ scale: 0.97 }}
                     onClick={handleRetake}
-                    disabled={phase === "saving"}
                     id="photobooth-retake-btn"
                     className="flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-2xl text-xs font-semibold transition-all"
                     style={{
@@ -1319,37 +1317,15 @@ export default function Photobooth() {
                   </motion.button>
                 </div>
 
-                <motion.button
-                  whileHover={phase !== "saving" ? { scale: 1.02, boxShadow: "0 8px 24px rgba(236,72,153,0.38)" } : {}}
-                  whileTap={phase !== "saving" ? { scale: 0.97 } : {}}
-                  onClick={handleSave}
-                  disabled={phase === "saving" || saveStatus === "success"}
+                <button
+                  type="button"
+                  onClick={openPublishDialog}
+                  disabled={saveStatus === "success"}
                   id="photobooth-save-btn"
-                  className="flex-1 flex items-center justify-center gap-2 py-2.5 px-4 rounded-2xl text-xs sm:text-sm font-semibold text-white transition-all"
-                  style={{
-                    background:
-                      saveStatus === "success"
-                        ? "linear-gradient(135deg,#10b981,#059669)"
-                        : "linear-gradient(135deg,#f472b6 0%,#ec4899 100%)",
-                    boxShadow: "0 4px 16px rgba(236,72,153,0.28)",
-                    opacity: phase === "saving" ? 0.75 : 1,
-                  }}
-                  aria-label="Save print to Supabase memories"
+                  className="keepsake-button album-cover"
                 >
-                  {phase === "saving" ? (
-                    <>
-                      <Loader2 size={14} className="animate-spin" /> Saving Memory…
-                    </>
-                  ) : saveStatus === "success" ? (
-                    <>
-                      <CheckCircle2 size={14} /> Saved in Memories!
-                    </>
-                  ) : (
-                    <>
-                      <CloudUpload size={14} strokeWidth={2} /> Save to Memories
-                    </>
-                  )}
-                </motion.button>
+                  {saveStatus === "success" ? "Published to memories" : "Publish to memories"}
+                </button>
               </div>
             )}
           </div>
@@ -1369,23 +1345,8 @@ export default function Photobooth() {
                 }}
               >
                 <CheckCircle2 size={13} />
-                Successfully saved to your Supabase memory scrapbook!
-              </motion.div>
-            )}
-            {saveStatus === "error" && (
-              <motion.div
-                initial={{ opacity: 0, y: -4 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -4 }}
-                className="flex items-center gap-2 text-[12px] font-medium px-3 py-2 rounded-xl"
-                style={{
-                  background: "rgba(239,68,68,0.1)",
-                  color: "#dc2626",
-                  border: "1px solid rgba(239,68,68,0.2)",
-                }}
-              >
-                <AlertCircle size={13} />
-                Upload failed. Please ensure the Supabase &apos;photobooth&apos; storage bucket is public or has upload policy enabled.
+                Your print is in the Polaroid Collection.
+                <Link className="underline underline-offset-2" href="/#memories">View memories</Link>
               </motion.div>
             )}
           </AnimatePresence>
@@ -1452,6 +1413,17 @@ export default function Photobooth() {
           </div>
         </div>
       </section>
+
+      {publishing && (
+        <MomentDialog
+          print={publishing}
+          close={() => setPublishing(null)}
+          onSaved={(rows) => {
+            setPublishedRows((current) => ({ ...current, ...rows }));
+            setSaveStatus("success");
+          }}
+        />
+      )}
 
       {/* ── Full Size Lightbox Modal ───────────────────────────────── */}
       <AnimatePresence>
