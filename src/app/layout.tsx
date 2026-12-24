@@ -4,6 +4,8 @@ import UnlockCard from "@/components/UnlockCard";
 import { scrapbookStep } from "@/lib/access";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import ScrapbookSound from "@/components/ScrapbookSound";
+import { GiftMode } from "@/components/GiftMode";
+import "./keepsakes.css";
 
 export const metadata: Metadata = {
   robots: { index: false, follow: false, noarchive: true },
@@ -32,7 +34,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       </head>
       <body className="min-h-full flex flex-col antialiased">
         <ThemeProvider>
-          {step === "open" ? <ScrapbookSound>{children}</ScrapbookSound> : <UnlockCard step={step} />}
+          {step === "open" ? <GiftMode><ScrapbookSound>{children}</ScrapbookSound></GiftMode> : <UnlockCard step={step} />}
         </ThemeProvider>
       </body>
     </html>

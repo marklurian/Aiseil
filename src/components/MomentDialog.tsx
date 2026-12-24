@@ -12,10 +12,11 @@ type Props = {
   onSaved: (changes: Record<string, string>, message: string) => void;
   memory?: Memory;
   photo?: string;
+  dream?: {id: string; text: string};
   print?: { id: string; file: File; preview: string };
 };
 
-export default function MomentDialog({ close, onSaved, memory, photo, print }: Props) {
+export default function MomentDialog({ close, onSaved, memory, photo, print, dream }: Props) {
   const title = print ? "Publish your print" : memory ? "Edit moment" : "Add moments";
   const [draft, setDraft] = useState<Memory>(() => {
     if (memory) return memory;
@@ -24,8 +25,9 @@ export default function MomentDialog({ close, onSaved, memory, photo, print }: P
       id,
       slot: `gallery-${id}`,
       src: "",
-      caption: print ? "Photobooth together" : "",
-      date: print ? new Intl.DateTimeFormat("en-PH", { dateStyle: "medium" }).format(new Date()) : "",
+      caption: print ? "Photobooth together" : (dream?.text.slice(0,100) ?? ""),
+      date: print || dream ? new Intl.DateTimeFormat("en-PH", { dateStyle: "medium" }).format(new Date()) : "",
+      dreamId: dream?.id,
       location: "",
       note: "",
       rotation: "-rotate-1",

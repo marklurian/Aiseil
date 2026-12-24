@@ -12,30 +12,41 @@ import Link from "next/link";
 import { readFrame, position, previewPhoto } from "@/lib/photoFrame";
 import { useMemories, type Memory } from "@/lib/useMemories";
 import type { useSitePhotosState } from "@/lib/sitePhotos";
+import { useGiftMode } from "./GiftMode";
 import MomentDialog from "@/components/MomentDialog";
 
 type Props = ReturnType<typeof useSitePhotosState> & {
   onChange: (changes: Record<string, string>) => void;
 };
 export default function MemoriesGallery({ photos, status, retry, onChange }: Props) {
-  const memories = useMemories(photos);
+  const { editing: canEdit } = useGiftMode();
+  const all = useMemories(photos);
+  const [filter,setFilter] = useState("all");
+  const [order,setOrder] = useState("album");
+  const [back,setBack] = useState(false);
+  const touch = useRef<{x:number;y:number}|null>(null);
+  const [liked, setLiked] = useState<Record<string, boolean>>(() => {
+    try { return JSON.parse(localStorage.getItem("aiseil-favorites") || "{}") ?? {}; }
+    catch { return {}; }
+  });
+  const memories = all.filter(m=>filter==="all" || liked[m.id]);
+  const year = (m:Memory)=>Number((m.date || m.createdAt || "").match(/\b(?:19|20)\d{2}\b/)?.[0] || 0);
+  if(order==="year") memories.sort((a,b)=>year(b)-year(a));
+  if(order==="location") memories.sort((a,b)=>(a.location || "\uffff").localeCompare(b.location || "\uffff"));
+
   const [editing, setEditing] = useState<Memory | "new" | null>(null);
   const [notice, setNotice] = useState("");
   const [selected, setSelected] = useState<Memory | null>(null);
   const viewer = useRef<HTMLDialogElement>(null);
   const index = memories.findIndex(item => item.slot === selected?.slot);
   function turnPage(direction: number) {
+    setBack(false);
     setSelected(memories[(index + direction + memories.length) % memories.length]);
     viewer.current?.scrollTo(0, 0);
   }
   useEffect(() => {
     if (selected && !viewer.current?.open) viewer.current?.showModal();
   }, [selected]);
-  const [liked, setLiked] = useState<Record<string, boolean>>(() => {
-    try { return JSON.parse(localStorage.getItem("aiseil-favorites") || "{}") ?? {}; }
-    catch { return {}; }
-  });
-
   const toggleLike = (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
     const next = { ...liked, [id]: !liked[id] };
@@ -54,11 +65,19 @@ export default function MemoriesGallery({ photos, status, retry, onChange }: Pro
         <p className="chapter-label">Chapter one</p>
         <h2 className="chapter-title">Our memories</h2>
         <div className="moment-gallery-actions">
-          <button type="button" className="keepsake-button album-cover" disabled={status !== "ready"} onClick={() => setEditing("new")}>
+          {canEdit && <button type="button" className="keepsake-button album-cover" disabled={status !== "ready"} onClick={() => setEditing("new")}>
             Add moments
-          </button>
+          </button>}
           <Link href="/photobooth" className="keepsake-button booth-ticket">Take a photo together</Link>
         </div>
+        {status==="ready" && <div className="album-sort">
+          <button aria-pressed={filter==="all"} onClick={()=>setFilter("all")}>All moments</button>
+          <button aria-pressed={filter==="liked"} onClick={()=>setFilter("liked")}>♥ Favorites</button>
+          <select aria-label="Sort memories" value={order} onChange={e=>setOrder(e.target.value)}>
+            <option value="album">Album order</option><option value="year">Newest year</option><option value="location">Location A–Z</option>
+          </select>
+        </div>}
+        {status==="ready" && !memories.length && <p className="chapter-note">{filter==="liked"?"Tap a heart to save favorites on this device.":"Our first photo goes here."}</p>}
         {notice && <p className="moment-notice" role="status">{notice}</p>}
       </div>
 
@@ -68,7 +87,7 @@ export default function MemoriesGallery({ photos, status, retry, onChange }: Pro
         <p>Couldn’t load your moments. Please check your connection.</p>
         <button type="button" onClick={retry}>Try again</button>
       </div>}
-      {status === "ready" && <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-9 pt-3">
+      {status === "ready" && <div className="album-grid">
         {memories.map((item, index) => {
           const { src, frame } = readFrame(photos[item.slot] || item.src);
           const isLiked = liked[item.id];
@@ -79,7 +98,7 @@ export default function MemoriesGallery({ photos, status, retry, onChange }: Pro
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, margin: "-40px" }}
               transition={{ delay: Math.min(index * 0.08, 0.32), duration: 0.5 }}
-              className="break-inside-avoid"
+              className={"album-item"+(item.source==="photobooth"?" album-print":"")}
             >
               <div
                 className={`relative group rounded-2xl bg-white dark:bg-neutral-900 transition-transform duration-300 ${item.rotation} hover:rotate-0 focus-within:rotate-0`}
@@ -105,16 +124,16 @@ export default function MemoriesGallery({ photos, status, retry, onChange }: Pro
                 {/* Photo Container */}
                 <div className="relative w-full rounded-xl overflow-hidden aspect-[4/3] bg-pink-50/50">
                   <button className="moment-photo-open" type="button"
-                    aria-label={`View ${item.caption}`} onClick={() => setSelected(item)}>
+                    aria-label={`View ${item.caption}`} onClick={() => { setBack(false); setSelected(item); }}>
                     <img src={previewPhoto(src, "card")} alt="" style={{ objectPosition: position(frame), objectFit: frame.fit }}
                       className="w-full h-full" loading="lazy" />
                   </button>
                   <div className="moment-photo-actions">
                     <span className="moment-view-label" aria-hidden="true">View memory</span>
-                    <button type="button" className="moment-edit-tab"
+                    {canEdit && <button type="button" className="moment-edit-tab"
                       aria-label={`Edit ${item.caption}`} onClick={() => setEditing(item)}>
                       Edit
-                    </button>
+                    </button>}
                   </div>
 
                   {/* Little Heart Like Badge */}
@@ -166,6 +185,15 @@ export default function MemoriesGallery({ photos, status, retry, onChange }: Pro
       {/* ── Fullscreen Polaroid Modal ── */}
         {selected && (
           <dialog ref={viewer} className="memory-viewer" aria-label="Memory viewer"
+            onTouchStart={event=>{ const p=event.touches[0]; touch.current=event.touches.length===1?{x:p.clientX,y:p.clientY}:null; }}
+            onTouchEnd={event=>{
+              const start=touch.current;
+              touch.current=null;
+              if(!start || memories.length<2) return;
+              const dx=event.changedTouches[0].clientX-start.x;
+              const dy=event.changedTouches[0].clientY-start.y;
+              if(Math.abs(dx)>55 && Math.abs(dx)>Math.abs(dy)*1.6) turnPage(dx<0?1:-1);
+            }}
             onCancel={() => setSelected(null)}
             onKeyDown={event => {
               if (event.key === "ArrowLeft") turnPage(-1);
@@ -196,13 +224,16 @@ export default function MemoriesGallery({ photos, status, retry, onChange }: Pro
               </button>
 
               {/* Photo */}
-              <div className="w-full rounded-2xl overflow-hidden bg-neutral-100 dark:bg-neutral-800 shadow-inner">
+              <div className="flip-print" data-back={back}>
+                <div className="print-front">
                 <img
                   key={selected.slot}
                   src={previewPhoto(readFrame(photos[selected.slot] || selected.src).src, "story")}
                   alt={selected.caption}
-                  className="w-full max-h-[58vh] object-contain"
+                  className="w-full max-h-[55vh] object-contain"
                 />
+                </div>
+                {selected.note && <div aria-hidden={!back} className="print-back"><p>{selected.note}</p><span>♡</span></div>}
               </div>
 
               {/* Memory Story */}
@@ -214,10 +245,10 @@ export default function MemoriesGallery({ photos, status, retry, onChange }: Pro
                   >
                     {selected.caption}
                   </h3>
-                  <div className="flex items-center gap-1.5 text-xs text-pink-500 font-semibold">
+                  {selected.date && <div className="flex items-center gap-1.5 text-xs text-pink-500 font-semibold">
                     <Calendar size={12} />
                     <span>{selected.date}</span>
-                  </div>
+                  </div>}
                 </div>
 
                 {selected.location && (
@@ -226,11 +257,9 @@ export default function MemoriesGallery({ photos, status, retry, onChange }: Pro
                   </p>
                 )}
 
-                {selected.note && (
-                  <p className="mt-2 text-xs sm:text-sm text-neutral-600 dark:text-neutral-300 italic leading-relaxed border-l-2 border-pink-400 pl-3 py-0.5">
-                    &ldquo;{selected.note}&rdquo;
-                  </p>
-                )}
+                {selected.note && <button className="ink-link self-start" onClick={()=>setBack(!back)} aria-pressed={back}>
+                  {back?"See photo":"Turn over to read my note"} ↻
+                </button>}
               </div>
               {memories.length > 1 && <div className="memory-turn">
                 <button type="button" onClick={() => turnPage(-1)}>← Previous</button>
@@ -246,6 +275,7 @@ export default function MemoriesGallery({ photos, status, retry, onChange }: Pro
           photo={editing === "new" ? undefined : photos[editing.slot] || editing.src}
           close={() => setEditing(null)}
           onSaved={(rows, message) => {
+            setFilter("all");
             onChange(rows);
             setNotice(message);
           }}

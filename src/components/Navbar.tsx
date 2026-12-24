@@ -5,9 +5,11 @@ import { Heart, Sun, Moon } from "lucide-react";
 import Link from "next/link";
 import { useTheme } from "@/components/ThemeProvider";
 import { SoundButton } from "@/components/ScrapbookSound";
+import { useGiftMode } from "./GiftMode";
 
 export default function Navbar() {
   const { isDark, toggle } = useTheme();
+  const { editing, setEditing } = useGiftMode();
 
   return (
     <motion.nav
@@ -54,10 +56,12 @@ export default function Navbar() {
           </Link>
 
           {/* ── Nav links ── */}
-          <div className="flex max-md:order-last max-md:w-full max-md:justify-around max-md:pt-1 items-center gap-0.5">
+          <div className="chapter-nav flex max-lg:order-last max-lg:w-full max-lg:justify-around max-lg:pt-1 items-center gap-0.5">
             {[
               { label: "Memories", href: "/#memories" },
               { label: "Bucket List", href: "/#bucket-list" },
+              { label: "Love notes", href: "/#notes" },
+              { label: "Letters", href: "/#letters" },
               { label: "Photobooth", href: "/photobooth" },
             ].map((item) => (
               <Link
@@ -79,6 +83,7 @@ export default function Navbar() {
 
           {/* ── Right controls ── */}
           <div className="flex items-center gap-2">
+            {editing && <button type="button" className="scrapbook-lock gift-return" onClick={() => setEditing(false)}>Gift Mode</button>}
             <SoundButton />
             {/* Dark mode toggle */}
             <motion.button

@@ -4,13 +4,10 @@ import { useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { editorAccessError } from "@/lib/moments";
 import { motion, AnimatePresence } from "framer-motion";
-import {
-  Heart,
-  Plus,
-  Trash2,
-  Check,
-  Smile,
-} from "lucide-react";
+import { useGiftMode } from "./GiftMode";
+import MomentDialog from "./MomentDialog";
+import { useMemories } from "@/lib/useMemories";
+import { previewPhoto, readFrame } from "@/lib/photoFrame";
 
 interface ScrapbookCard {
   id: number | string;
@@ -172,330 +169,106 @@ function savedNotes(photos: Record<string, string>) {
   return merged;
 }
 
-export default function BucketList({ photos }: { photos: Record<string, string> }) {
-  const [items, setItems] = useState(() => savedNotes(photos));
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
-  const [pending, setPending] = useState<{ card: ScrapbookCard; hidden: boolean } | null>(null);
-  const [newText, setNewText] = useState("");
-  const [selectedColorIdx, setSelectedColorIdx] = useState(0);
-  const [isAdding, setIsAdding] = useState(false);
+function JapanCard() {
+  return <div className="travel-print" aria-hidden="true">
+    <svg viewBox="0 0 280 174" role="presentation">
+      <rect width="280" height="174" fill="#f1d2bb"/>
+      <circle cx="184" cy="59" r="36" fill="#ce625b"/>
+      <path fill="#cf9685" d="M0 115Q44 69 96 116T200 104T280 98V174H0Z"/>
+      <path fill="#526276" d="M0 139Q70 121 119 44L145 44Q180 108 280 142V174H0Z"/>
+      <path fill="#fcf0d7" d="M88 84L119 44H145L177 90 145 65 149 80 134 63 119 81 118 66Z"/>
+      <path fill="#82989a" d="M0 130Q55 118 112 130T280 126V174H0Z"/>
+      <path stroke="#fff1d4" strokeWidth="2" d="M80 145h75m-45 7h80m-150 10h74"/>
+      <path stroke="#583937" strokeWidth="4" fill="none" d="M-2 6Q30 35 92 30M14 15Q38 50 32 76M50 28L71 9"/>
+      {[[13,16],[20,30],[52,28],[83,30],[33,54],[32,73],[71,9],[60,16]].map(([x,y])=>
+        <g key={x} transform={`translate(${x} ${y})`}>{[0,72,144,216,288].map(r=><ellipse key={r} cy="-6" rx="4" ry="6" fill="#fff2ed" transform={`rotate(${r})`}/>)}<circle r="3" fill="#d67475"/></g>)}
+      <path stroke="#ac4036" strokeWidth="6" d="M215 146l2-53m28 53-2-53m-42-1h58m-52 11h47"/>
+      <path stroke="#4d3933" strokeWidth="4" fill="none" d="M198 86q32 6 64 0"/>
+    </svg>
+    <span>Someday, tayo naman ♡</span>
+  </div>;
+}
 
-  async function persist(card: ScrapbookCard, hidden: boolean) {
-    setBusy(true);
+type Props = { photos: Record<string,string>; onChange: (rows:Record<string,string>)=>void };
+export default function BucketList({photos,onChange}:Props) {
+  const {editing} = useGiftMode();
+  const items = savedNotes(photos);
+  const memories = useMemories(photos);
+  const [dream,setDream] = useState<ScrapbookCard|null>(null);
+  const [busy,setBusy] = useState(false);
+  const [message,setMessage] = useState("");
+  const [adding,setAdding] = useState(false);
+  const [text,setText] = useState("");
+  const [color,setColor] = useState(0);
+  const [remove,setRemove] = useState<string|number|null>(null);
+  async function persist(card:ScrapbookCard,hidden=false) {
+    if (busy || !editing) return;
     setMessage("");
+    setBusy(true);
+    const slot = "bucket-item-"+card.id;
+    const url = JSON.stringify({card,hidden});
     try {
-      const { data, error: authError } = await supabase.auth.getSession();
-      if (authError) throw authError;
-      if (!data.session) {
-        setPending({ card, hidden });
-        return;
-      }
-      const { error } = await supabase.from("site_photos").upsert({
-        slot: `bucket-item-${card.id}`,
-        url: JSON.stringify({ card, hidden }),
-        updated_at: new Date().toISOString(),
-      });
-      if (error) throw error;
-      setItems((current) => {
-        if (hidden) return current.filter((item) => item.id !== card.id);
-        return current.some((item) => item.id === card.id)
-          ? current.map((item) => item.id === card.id ? card : item)
-          : [...current, card];
-      });
-      setPending(null);
-      if (!hidden && isAdding) { setNewText(""); setIsAdding(false); }
-    } catch (error) {
-      if (editorAccessError(error)) {
-        setPending({ card, hidden });
-        setMessage("Sign in with an editor account to save your change.");
-      } else {
-        setMessage("Couldn’t save this change. Check your connection and try again.");
-      }
+      const {error}=await supabase.from("site_photos").upsert({slot,url,updated_at:new Date().toISOString()});
+      if(error) throw error;
+      onChange({[slot]:url});
+      setRemove(null);
+      return true;
+    } catch(error) {
+      setMessage(editorAccessError(error)?"Please reopen editing to sign in again.":"Couldn’t save the note. Try again in a moment.");
     } finally { setBusy(false); }
   }
+  const stamped=items.filter(item=>item.done).length;
+  const Japan = items.some(item=>/japan/i.test(item.text));
+  const featured = memories.find(m=>photos[m.slot] && m.source!=="photobooth" && !m.dreamId && /star city/i.test(m.caption)) ??
+    memories.find(m=>photos[m.slot] && m.source!=="photobooth" && !m.dreamId);
 
-  async function signIn(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!pending) return;
-    const form = new FormData(event.currentTarget);
-    setBusy(true);
-    setMessage("");
-    try {
-      const { error } = await supabase.auth.signInWithPassword({
-        email: String(form.get("email")).trim(),
-        password: String(form.get("password")),
-      });
-      if (error) throw error;
-      await persist(pending.card, pending.hidden);
-    } catch {
-      setMessage("Couldn’t sign in. Check your email and password.");
-      setBusy(false);
-    }
-  }
-
-  const toggleDone = (id: number | string) => {
-    const item = items.find((card) => card.id === id);
-    if (!item || busy || pending) return;
-    void persist({ ...item, done: !item.done, dateCompleted: !item.done ? "Just Now!" : undefined }, false);
-  };
-
-  const removeItem = (id: number | string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    const item = items.find((card) => card.id === id);
-    if (item && !busy && !pending) void persist(item, true);
-  };
-
-  const addItem = (e: React.FormEvent) => {
-    e.preventDefault();
-    const text = newText.trim();
-    if (!text) return;
-
-    const chosenColor = COLOR_OPTIONS[selectedColorIdx];
-    const rotations = ["-rotate-2", "rotate-2", "-rotate-1", "rotate-1", "-rotate-3", "rotate-3"];
-    const tapes: ScrapbookCard["tapeType"][] = [
-      "tape-peach",
-      "tape-pink",
-      "tape-yellow",
-      "tape-mint",
-      "pin-red",
-      "pin-gold",
-    ];
-
-    const newCard: ScrapbookCard = {
-      id: crypto.randomUUID(),
-      text,
-      done: false,
-      color: chosenColor.bg,
-      darkColor: chosenColor.darkBg,
-      tapeType: tapes[Math.floor(Math.random() * tapes.length)],
-      rotation: rotations[Math.floor(Math.random() * rotations.length)],
-    };
-
-    if (!busy && !pending) void persist(newCard, false);
-  };
-
-  const completedCount = items.filter((i) => i.done).length;
-  const pct = Math.round((completedCount / (items.length || 1)) * 100);
-
-  return (
-    <section
-      id="bucket-list"
-      className="mx-auto w-full max-w-5xl scroll-mt-28 py-12 px-2"
-      aria-label="Our Scrapbook Bucket List"
-    >
-      {pending && (
-        <form className="bucket-signin" onSubmit={signIn}>
-          <p>Sign in to save changes to your bucket list.</p>
-          <label>Email<input name="email" type="email" autoComplete="username" required /></label>
-          <label>Password<input name="password" type="password" autoComplete="current-password" required /></label>
-          <div><button type="submit" disabled={busy}>Sign in and save</button>{" "}
-          <button type="button" disabled={busy} onClick={() => { setPending(null); setMessage(""); }}>Cancel</button></div>
-        </form>
-      )}
-      {message && <p role="alert" className="bucket-message">{message}</p>}
-      {/* ── Section Header ── */}
-      <div className="flex flex-col items-center text-center mb-10">
-        <p className="chapter-label">Chapter two</p>
-        <h2 className="chapter-title">Our bucket list</h2>
-        <p className="chapter-note">Pin a dream, then stamp it when we’ve done it together.</p>
-
-        {/* Progress Stamp Badge */}
-        <div className="mt-5 inline-flex items-center gap-3 px-4 py-2 rounded-2xl bg-white/70 dark:bg-neutral-900/70 border border-pink-200/50 shadow-sm backdrop-blur-md">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-pink-600 dark:text-pink-300">
-            <Heart size={14} className="fill-pink-500 text-pink-500" />
-            <span>
-              {completedCount} of {items.length} stamped
-            </span>
-          </div>
-          <div className="w-24 h-2 bg-pink-100 dark:bg-pink-950/60 rounded-full overflow-hidden">
-            <motion.div
-              className="h-full bg-gradient-to-r from-pink-400 to-rose-500 rounded-full"
-              initial={{ width: 0 }}
-              animate={{ width: `${pct}%` }}
-              transition={{ duration: 0.8, ease: "easeOut" }}
-            />
-          </div>
-          <span className="text-[11px] font-bold text-neutral-500 tabular-nums">
-            {pct}%
-          </span>
-        </div>
+  return <section id="bucket-list" className="keepsake-chapter board-section" aria-label="Our bucket list">
+    <p className="chapter-label">Chapter two</p>
+    <h2 className="chapter-title">Our bucket list</h2>
+    <p className="chapter-note">{editing?"Stamp a dream when you’ve done it, then add the photo.":"Mga pangarap natin, isa-isa."}</p>
+    {message && <p role="alert">{message}</p>}
+    <div className="dream-board">
+      <div className="travel-ticket"><span>Mark &amp; Aiseil</span><span>Ticket for two</span><b>{stamped} of {items.length} stamped</b></div>
+      <div className="pinned">
+        {Japan && <JapanCard />}
+        <AnimatePresence initial={false}>
+          {items.map((item,i)=>{
+            const linked=memories.find(m=>m.dreamId===String(item.id));
+            return <motion.div layout key={item.id} initial={{opacity:0,y:-10}} animate={{opacity:1,y:0}} exit={{opacity:0,scale:.95}}>
+              <div className={"dream-card "+item.rotation} style={{backgroundColor:item.color,minHeight:i%2?172:200}}>
+                <CardAttachment type={item.tapeType}/>
+                <p>{item.text}</p>
+                {linked && <a href="#memories" title="View our memories"><img src={previewPhoto(readFrame(photos[linked.slot]||linked.src).src,"card")} alt={linked.caption} loading="lazy"/></a>}
+                {item.done && <motion.strong initial={{scale:1.6,rotate:-20}} animate={{scale:1,rotate:-7}}>♥ Completed</motion.strong>}
+                {editing && <div className="dream-actions">
+                  <button type="button" disabled={busy} onClick={()=>persist({...item,done:!item.done,dateCompleted:item.done?undefined:new Date().toISOString()})}>{item.done?"Undo stamp":"Stamp it"}</button>
+                  {item.done && !linked && <button disabled={busy} onClick={()=>setDream(item)}>+ Add photo</button>}
+                  {remove===item.id ? <><button disabled={busy} onClick={()=>persist(item,true)}>Confirm removal</button><button onClick={()=>setRemove(null)}>Keep</button></>
+                  : <button disabled={busy} onClick={()=>setRemove(item.id)}>Remove</button>}
+                </div>}
+              </div>
+            </motion.div>;
+          })}
+        </AnimatePresence>
+        {featured && items.length<3 && <div className="travel-print travel-photo">
+          <img src={previewPhoto(readFrame(photos[featured.slot]).src,"card")} alt="" loading="lazy"/>
+          <span>{featured.caption}</span>
+        </div>}
+        {!items.length && !editing && <p className="chapter-note">Room for our next adventure ♡</p>}
+        {editing && (adding ? <form className="dream-card" style={{background:COLOR_OPTIONS[color].bg}}
+          onSubmit={async e=>{
+            e.preventDefault();
+            if(!text.trim())return;
+            const ok=await persist({id:crypto.randomUUID(),text:text.trim(),done:false,color:COLOR_OPTIONS[color].bg,darkColor:"#30232a",tapeType:items.length%2?"pin-red":"tape-mint",rotation:items.length%2?"rotate-2":"-rotate-1"});
+            if(ok){setAdding(false);setText("");}
+          }}>
+          <textarea value={text} aria-label="New dream" onChange={e=>setText(e.target.value)} placeholder="Someday, tayo…" required maxLength={350}/>
+          <div className="dream-colors">{COLOR_OPTIONS.map((c,i)=><button key={c.name} type="button" aria-label={c.name} aria-pressed={i===color} style={{background:c.bg}} onClick={()=>setColor(i)}/>)}</div>
+          <div className="dream-actions"><button disabled={busy}>Pin dream</button><button type="button" onClick={()=>setAdding(false)}>Cancel</button></div>
+        </form> : <button className="new-dream" onClick={()=>setAdding(true)}>+ Pin a new dream</button>)}
       </div>
-
-      {/* ── Scrapbook Corkboard / Pinned Grid ── */}
-      <div
-        className="rounded-3xl p-6 sm:p-8 relative"
-        style={{
-          background: "var(--bg-glass)",
-          border: "1px solid var(--border-glass)",
-          boxShadow: "var(--card-shadow)",
-          backdropFilter: "blur(20px)",
-        }}
-      >
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 pt-3">
-          <AnimatePresence>
-            {items.map((item) => {
-              return (
-                <motion.div
-                  key={item.id}
-                  layout
-                  initial={{ opacity: 0, scale: 0.9 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.85 }}
-                  transition={{ duration: 0.3 }}
-                  className="flex"
-                >
-                  <div
-                    onClick={() => toggleDone(item.id)}
-                    className={`relative w-full rounded-2xl p-5 flex flex-col justify-between cursor-pointer transition-all duration-300 transform ${item.rotation} hover:rotate-0 hover:scale-104 hover:z-20 hover:shadow-xl group`}
-                    style={{
-                      backgroundColor: item.color,
-                      minHeight: "170px",
-                      boxShadow: "0 8px 24px rgba(0,0,0,0.06), 0 2px 6px rgba(0,0,0,0.04)",
-                      border: "1px solid rgba(0,0,0,0.06)",
-                    }}
-                    role="button"
-                    tabIndex={0}
-                    onKeyDown={(event) => {
-                      if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {
-                        event.preventDefault();
-                        toggleDone(item.id);
-                      }
-                    }}
-                    aria-pressed={item.done}
-                    aria-label={`Toggle bucket list item: ${item.text}`}
-                  >
-                    {/* Tape / Pin Attachment */}
-                    <CardAttachment type={item.tapeType} />
-
-                    {/* Note Content */}
-                    <div className="pt-2 pr-4">
-                      <p
-                        className={`text-[1.05rem] font-medium leading-relaxed transition-all duration-200 ${
-                          item.done
-                            ? "text-neutral-400 dark:text-neutral-500 line-through decoration-rose-400 decoration-2"
-                            : "text-neutral-800"
-                        }`}
-                        style={{
-                          fontFamily: "'Playfair Display', Georgia, serif",
-                        }}
-                      >
-                        {item.text}
-                      </p>
-                    </div>
-
-                    {/* Bottom row: Completed Stamp & Actions */}
-                    <div className="mt-4 pt-2 border-t border-black/5 flex items-center justify-between">
-                      {/* Completed Rubber Stamp */}
-                      {item.done ? (
-                        <motion.div
-                          initial={{ scale: 1.8, opacity: 0, rotate: -25 }}
-                          animate={{ scale: 1, opacity: 1, rotate: -12 }}
-                          transition={{ type: "spring", stiffness: 350, damping: 20 }}
-                          className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg border-2 border-dashed border-rose-600/80 text-rose-700 font-bold text-[11px] uppercase tracking-wider bg-rose-50/70 shadow-xs"
-                        >
-                          <Heart size={11} className="fill-rose-600 text-rose-600" />
-                          <span>COMPLETED</span>
-                        </motion.div>
-                      ) : (
-                        <span className="text-[10.5px] font-medium text-neutral-400 flex items-center gap-1 group-hover:text-pink-600 transition-colors">
-                          <Check size={11} /> Tap to stamp
-                        </span>
-                      )}
-
-                      {/* Delete icon */}
-                      <button
-                        type="button"
-                        disabled={busy || !!pending}
-                        onClick={(e) => removeItem(item.id, e)}
-                        className="opacity-0 group-hover:opacity-100 focus:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity p-1 text-neutral-400 hover:text-rose-600 rounded-md hover:bg-black/5"
-                        title="Remove note"
-                        aria-label="Remove bucket list note"
-                      >
-                        <Trash2 size={13} />
-                      </button>
-                    </div>
-                  </div>
-                </motion.div>
-              );
-            })}
-          </AnimatePresence>
-
-          {/* ── Add New Sticky Note Card ── */}
-          <div className="flex">
-            {!isAdding ? (
-              <button
-                type="button"
-                disabled={busy || !!pending}
-                onClick={() => setIsAdding(true)}
-                className="w-full rounded-2xl p-6 min-h-[170px] border-2 border-dashed border-pink-300/70 hover:border-pink-500 bg-pink-50/30 hover:bg-pink-50/60 transition-all flex flex-col items-center justify-center gap-2 group text-pink-700 dark:text-pink-300"
-              >
-                <div className="w-10 h-10 rounded-full bg-pink-100 dark:bg-pink-900/40 flex items-center justify-center group-hover:scale-110 transition-transform shadow-xs">
-                  <Plus size={20} className="text-pink-600 dark:text-pink-300" />
-                </div>
-                <span className="text-xs font-semibold tracking-wide">
-                  Pin a New Dream
-                </span>
-              </button>
-            ) : (
-              <motion.form
-                initial={{ opacity: 0, scale: 0.95 }}
-                animate={{ opacity: 1, scale: 1 }}
-                onSubmit={addItem}
-                className="w-full rounded-2xl p-4 min-h-[170px] bg-amber-50 shadow-md border border-amber-200/80 flex flex-col justify-between"
-                style={{ backgroundColor: COLOR_OPTIONS[selectedColorIdx].bg }}
-              >
-                <textarea
-                  value={newText}
-                  onChange={(e) => setNewText(e.target.value)}
-                  placeholder="Write an adventure to add to our scrapbook…"
-                  className="w-full bg-transparent resize-none border-0 outline-hidden text-sm text-neutral-800 placeholder:text-neutral-400 h-20"
-                  autoFocus
-                  required
-                />
-
-                <div className="flex items-center justify-between pt-2 border-t border-black/5">
-                  {/* Color selector */}
-                  <div className="flex items-center gap-1">
-                    {COLOR_OPTIONS.map((col, idx) => (
-                      <button
-                        key={col.name}
-                        type="button"
-                        onClick={() => setSelectedColorIdx(idx)}
-                        className={`w-4 h-4 rounded-full border border-black/20 transition-transform ${
-                          selectedColorIdx === idx ? "scale-125 ring-2 ring-pink-500 ring-offset-1" : ""
-                        }`}
-                        style={{ backgroundColor: col.bg }}
-                        title={col.name}
-                      />
-                    ))}
-                  </div>
-
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsAdding(false);
-                        setNewText("");
-                      }}
-                      className="px-2.5 py-1 text-xs text-neutral-500 hover:text-neutral-700 rounded-lg"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={busy || !!pending}
-                      className="px-3 py-1 bg-pink-500 hover:bg-pink-600 text-white rounded-xl text-xs font-semibold shadow-xs"
-                    >
-                      Pin Card
-                    </button>
-                  </div>
-                </div>
-              </motion.form>
-            )}
-          </div>
-        </div>
-      </div>
-    </section>
-  );
+    </div>
+    {dream && <MomentDialog dream={{id:String(dream.id),text:dream.text}} close={()=>setDream(null)}
+      onSaved={rows=>{onChange(rows);setMessage("Photo pinned here and saved to Our memories.");}}/>}
+  </section>;
 }

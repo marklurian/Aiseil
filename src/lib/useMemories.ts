@@ -5,6 +5,7 @@ export type Memory = MemoryPolaroid & {
   slot: string;
   source?: "photobooth";
   createdAt?: string;
+  dreamId?: string;
 };
 export function useMemories(photos: Record<string, string>): Memory[] {
   const defaults = MEMORIES.map((item, index) => ({ ...item, slot: `gallery-${index + 1}` }));

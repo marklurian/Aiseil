@@ -12,6 +12,7 @@ const SoundContext = createContext<{
   muted: boolean;
   toggle: () => void;
   playCue: (cue: Cue) => void;
+  soften: (value: boolean) => void;
 } | null>(null);
 
 export function useScrapbookSound() {
@@ -30,6 +31,9 @@ export default function ScrapbookSound({ children }: { children: React.ReactNode
   const silent = useRef(muted);
   const started = useRef(false);
   const inStudio = usePathname() === "/admin";
+  const soften = useCallback((value: boolean) => {
+    if (music.current) music.current.volume = value ? 0.22 : 1;
+  }, []);
 
   const pause = useCallback(() => {
     music.current?.pause();
@@ -99,7 +103,7 @@ export default function ScrapbookSound({ children }: { children: React.ReactNode
   }, []);
 
   return (
-    <SoundContext.Provider value={{ muted, toggle, playCue }}>
+    <SoundContext.Provider value={{ muted, toggle, playCue, soften }}>
       <audio ref={music} src="/audio/winter.mp3" loop preload="metadata" />
       <audio ref={chime} src="/audio/chime.mp3" preload="auto" />
       <audio ref={shutter} src="/audio/shutter.mp3" preload="auto" />

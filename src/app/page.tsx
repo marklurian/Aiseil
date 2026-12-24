@@ -8,6 +8,8 @@ import Navbar from "@/components/Navbar";
 import ScrapbookCover from "@/components/ScrapbookCover";
 import MemoriesGallery from "@/components/MemoriesGallery";
 import BucketList from "@/components/BucketList";
+import Keepsakes from "@/components/Keepsakes";
+import { ModeSwitch } from "@/components/GiftMode";
 import SakuraPetals from "@/components/SakuraPetals";
 import { readFrame, position, previewPhoto } from "@/lib/photoFrame";
 import { useSitePhotosState } from "@/lib/sitePhotos";
@@ -53,7 +55,7 @@ export default function Home() {
   useEffect(() => {
     if (!introChecked || storyActive) return;
     const section = window.location.hash;
-    if (section === "#memories" || section === "#bucket-list") {
+    if (["#memories", "#bucket-list", "#notes", "#letters"].includes(section)) {
       document.getElementById(section.slice(1))?.scrollIntoView();
     }
   }, [introChecked, storyActive, status]);
@@ -337,7 +339,10 @@ export default function Home() {
         <ScrapbookCover photos={photos} replay={handleReplayStory} />
         <MemoriesGallery photos={photos} status={status} retry={retry}
           onChange={rows => setChanges(current => ({ ...current, ...rows }))} />
-        {status === "ready" && <BucketList photos={photos} />}
+        {status === "ready" && <>
+          <BucketList photos={photos} onChange={rows => setChanges(current => ({ ...current, ...rows }))} />
+          <Keepsakes photos={photos} onChange={rows => setChanges(current => ({ ...current, ...rows }))} />
+        </>}
 
         {/* ── FOOTER ───────────────────────────────────────────── */}
         <footer className="mt-auto pb-10 pt-16 text-center">
@@ -358,9 +363,7 @@ export default function Home() {
               />
               <span>for Aiseil · Mark &amp; Aiseil {new Date().getFullYear()}</span>
             </div>
-            <p className="text-[10.5px] text-pink-400/80 font-serif italic">
-              &ldquo;Forever and always, one memory at a time.&rdquo;
-            </p>
+            <ModeSwitch />
           </motion.div>
         </footer>
       </main>
