@@ -6,20 +6,25 @@ export type Question = "password" | "drink" | "color";
 type Progress = "drink" | "color" | "open";
 
 // Keep the answers out of the public repository and browser bundle.
-// Recompute with answerTag when changing the quiz or rotating the session secret.
+// Recompute with answerTag when changing the answers or rotating the session secret.
 const answerTags = {
   drink: "15f95f66537146fd1836209d67df881dcad612f591f0286351b57a2aef18958f",
   color: "738e45a4ea2e2b99a9de27c9aa2a9617b68b92adf2eeee0910693d771fab7632",
 };
 
+function normalizeAnswer(answer: string) {
+  return answer.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
 function answerTag(step: "drink" | "color", answer: string) {
-  const normalized = answer.trim().replace(/\s+/g, " ").toLowerCase();
   return createHmac("sha256", process.env.SCRAPBOOK_SESSION_SECRET!)
-    .update(`aiseil-answer:${step}:${normalized}`).digest("hex");
+    .update(`aiseil-answer:${step}:${normalizeAnswer(answer)}`).digest("hex");
 }
 
 export function checkAnswer(step: Question, answer: string) {
-  if (step === "password") return matches(answer, process.env.SCRAPBOOK_PASSWORD || "");
+  if (step === "password") {
+    return matches(normalizeAnswer(answer), normalizeAnswer(process.env.SCRAPBOOK_PASSWORD || ""));
+  }
   return matches(answerTag(step, answer), answerTags[step]);
 }
 

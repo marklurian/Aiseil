@@ -9,15 +9,15 @@ const prompts = {
   password: {
     eyebrow: "A little place for us", title: "For my babi,", accent: "always",
     message: "Enter mo password. Alam mo yan.", button: "Open our scrapbook",
-    retry: "Try again, babi. Check the capital letters.",
+    retry: "Try ulit, babi. Saan mo gustong tumira?",
   },
   drink: {
-    eyebrow: "A little quiz · 1 of 2", title: "Mika's Favorite", accent: "Drink:",
-    message: "Akala mo tapos na, babi? Hehe.", button: "Final answer ko na",
+    eyebrow: "Just between us", title: "Mika's Favorite", accent: "Drink:",
+    message: "Akala mo tapos na, babi? Hehe.", button: "Tuloy natin",
     retry: "Hala, anong inorder mo? Cold drink siya, babi. Try ulit!",
   },
   color: {
-    eyebrow: "A little quiz · 2 of 2", title: "Mika's Favorite", accent: "Color:",
+    eyebrow: "One last little secret", title: "Mika's Favorite", accent: "Color:",
     message: "Last na ’to, promise. Muwah~~", button: "Open our scrapbook",
     retry: "Ay, mali! Isipin mo ’yung mga sakura natin.",
   },
