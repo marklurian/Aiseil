@@ -47,8 +47,8 @@
   transform: rotate(-3deg);
 }
 .seal { display: flex; align-items: center; justify-content: center; margin: -2.4rem auto 1.5rem; }
-.seal svg { color: #786e40; width: 32%; margin-top: 2.9rem; stroke-width: 1.6; }
-.seal svg:last-child { transform: scaleX(-1); }
+.seal > svg { color: #786e40; width: 32%; margin-top: 2.9rem; stroke-width: 1.6; }
+.seal > svg:last-child { transform: scaleX(-1); }
 .seal span {
   flex: none;
   display: grid;
@@ -68,6 +68,9 @@
 .eyebrow { text-transform: uppercase; letter-spacing: .24em; font-size: .65rem; font-weight: 600; color: #854f3f; }
 .letter h1 { margin: 1rem 0 .8rem; color: #522333; font: 500 clamp(2.1rem, 8.7vw, 3.15rem)/1.12 "Playfair Display", Georgia, serif; letter-spacing: -.045em; }
 .letter em { display: block; color: #992e47; font: 1.45em/1.08 "Alex Brush", Georgia, serif; }
+.quiz h1 { font-size: clamp(1.86rem, 8vw, 2.75rem); }
+.quiz em { font-size: 1.68em; }
+.quiz .seal span { transform: rotate(7deg); }
 .letter form { display: grid; grid-template-columns: minmax(0,1fr); gap: .48rem; margin-top: 1.55rem; text-align: left; }
 .letter label, .input button { font-size: .83rem; font-weight: 600; }
 .input { display: flex; border: 1px solid #bc9985; border-radius: .45rem; background: #fffaf5; }
@@ -91,5 +94,12 @@
 .open:hover span { transform: translateX(.28rem); }
 @media (prefers-reduced-motion: no-preference) {
   .stars i { animation: glimmer 4s ease-in-out infinite alternate; }
+  .quiz .seal span { animation: stamp .46s ease-out; }
+  .letter [role=alert] { animation: nudge .34s ease-in-out; }
 }
+@keyframes stamp {
+  from { transform: scale(1.32) rotate(-10deg); opacity: .3; }
+  60% { transform: scale(.94) rotate(9deg); }
+}
+@keyframes nudge { 30% { transform: translateX(4px); } 70% { transform: translateX(-4px); } }
 @keyframes glimmer { from { opacity: .2; } to { opacity: .85; } }

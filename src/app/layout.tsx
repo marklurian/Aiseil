@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import UnlockCard from "@/components/UnlockCard";
-import { unlocked } from "@/lib/access";
+import { scrapbookStep } from "@/lib/access";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import ScrapbookSound from "@/components/ScrapbookSound";
 
@@ -19,7 +19,7 @@ export const metadata: Metadata = {
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const isOpen = await unlocked();
+  const step = await scrapbookStep();
   return (
     <html lang="en" className="h-full scroll-smooth">
       <head>
@@ -32,7 +32,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       </head>
       <body className="min-h-full flex flex-col antialiased">
         <ThemeProvider>
-          {isOpen ? <ScrapbookSound>{children}</ScrapbookSound> : <UnlockCard />}
+          {step === "open" ? <ScrapbookSound>{children}</ScrapbookSound> : <UnlockCard step={step} />}
         </ThemeProvider>
       </body>
     </html>
