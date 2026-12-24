@@ -1,0 +1,128 @@
+.shade {
+  background: linear-gradient(180deg, #180b0d42 0%, #1a090b21 35%, #100608a6 84%, #100608c9);
+}
+.scene {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 50% 45%, transparent 27%, #18070959);
+}
+.garland {
+  position: absolute;
+  top: -2vh;
+  left: -8%;
+  width: 48%;
+  height: 14vh;
+}
+.garland + .garland { left: 60%; }
+.garland svg { width: 100%; height: 100%; }
+.garland i {
+  position: absolute;
+  width: clamp(4px, .52vw, 8px);
+  aspect-ratio: .8;
+  border-radius: 50%;
+  background: #fff9dd;
+  box-shadow: 0 0 5px 2px #ffe192, 0 0 16px 5px #ffa43399, 0 0 36px 12px #ffab3438;
+}
+.lantern {
+  --cord: 13vh;
+  position: absolute;
+  top: 0;
+  left: 11%;
+  width: clamp(58px, 8vw, 136px);
+  transform-origin: 50% 0;
+  padding-top: var(--cord);
+}
+.lantern + .lantern { --cord: 15vh; left: auto; right: 5%; width: clamp(48px, 6vw, 105px); }
+.lantern::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 1px;
+  height: var(--cord);
+  background: #ffdf99ad;
+}
+.parol { width: 100%; filter: drop-shadow(0 0 6px #ffa43dbb) drop-shadow(0 0 28px #ffad4166); }
+.flake {
+  position: absolute;
+  aspect-ratio: 1;
+  background: #fffdf4;
+  border-radius: 100%;
+  box-shadow: 0 0 5px #ffedd799;
+  opacity: .55;
+}
+.flake:nth-child(3n) { opacity: .3; }
+.flake:nth-child(5n) { opacity: .85; }
+.greeting {
+  position: relative;
+  top: 16dvh;
+  width: max-content;
+  color: #fffaf0;
+  font: 400 min(10.4vw, 9.5dvh, 5.9rem)/1.2 "Playfair Display", Georgia, serif;
+  letter-spacing: -.045em;
+  text-shadow: 0 3px 20px #180605cc;
+}
+.greeting em {
+  display: block;
+  margin-top: .05em;
+  font: 400 1.55em/1 "Alex Brush", "Brush Script MT", Georgia, cursive;
+  color: #ffe2a4;
+  text-shadow: 0 2px 16px #3f180a, 0 0 36px #ffcd692b;
+}
+.greeting svg { width: 2.9em; margin: -.08em auto 0; color: #ffdc94; }
+@media (prefers-reduced-motion: no-preference) {
+  .scene { animation: appear .75s ease-out both; }
+  .greeting { animation: appear .7s ease-out both; }
+  .greeting em { animation: sign .85s .35s ease-out both; }
+  .greeting path { stroke-dasharray: 1; animation: draw 1.15s .9s ease-in-out both; }
+  .garland i { animation: sparkle 2.8s ease-in-out infinite alternate; }
+  .lantern { animation: swing 4.8s ease-in-out infinite alternate; }
+  .lantern + .lantern { animation-delay: -4s; animation-duration: 5.6s; }
+  .flake { top: -10px !important; animation: snow linear infinite; }
+}
+/* A wide selfie loses both edges on a tall screen. Keep the complete print. */
+@media (max-aspect-ratio: 4/5) {
+  .portrait {
+    background: radial-gradient(ellipse at 40% 34%, #784040, #421c27 48%, #210e19 95%);
+  }
+  .portrait img {
+    position: absolute;
+    left: 50%;
+    top: 38%;
+    transform: translate(-50%, -50%) rotate(-3deg);
+    width: auto;
+    height: auto;
+    max-width: 86vw;
+    max-height: 37dvh;
+    border: clamp(6px, 1.6vw, 12px) solid #ffefdc;
+    border-bottom-width: clamp(16px, 5vw, 36px);
+    border-radius: 2px;
+    box-shadow: 0 14px 36px #15050a75;
+  }
+  .shade { background: transparent; }
+  .greeting { top: 20dvh; font-size: min(10.4vw, 8.7dvh); }
+  .lantern { left: 8%; --cord: 10vh; width: min(13vw, 7vh); }
+  .lantern + .lantern { right: 8%; --cord: 12vh; width: min(11vw, 6vh); }
+}
+@media (max-width: 600px) {
+  .garland i:nth-child(even), .flake:nth-child(3n) { display: none; }
+}
+@media (max-height: 480px) {
+  .greeting { top: 12dvh; font-size: 8dvh; }
+  .lantern { left: 5%; width: 11vh; }
+  .lantern + .lantern { right: 5%; width: 10vh; }
+}
+@keyframes appear { from { opacity: 0; } }
+@keyframes sign { from { opacity: 0; transform: translateY(.15em); } }
+@keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes sparkle { from { opacity: .48; } to { opacity: 1; } }
+@keyframes swing { from { transform: rotate(-3deg); } to { transform: rotate(3deg); } }
+@keyframes snow {
+  0% { transform: translate3d(-1vw, 0, 0); }
+  25% { transform: translate3d(2vw, 26vh, 0); }
+  50% { transform: translate3d(-.6vw, 52vh, 0); }
+  75% { transform: translate3d(2.5vw, 78vh, 0); }
+  100% { transform: translate3d(1vw, 104vh, 0); }
+}

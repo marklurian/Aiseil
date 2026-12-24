@@ -4,24 +4,30 @@ import { useState, useEffect } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { Heart } from "lucide-react";
 import Link from "next/link";
+import NextImage from "next/image";
 import Navbar from "@/components/Navbar";
 import TimeVault from "@/components/TimeVault";
 import MemoriesGallery from "@/components/MemoriesGallery";
 import BucketList from "@/components/BucketList";
 import SakuraPetals from "@/components/SakuraPetals";
 import { readFrame, position } from "@/lib/photoFrame";
-import { useSitePhotos } from "@/lib/sitePhotos";
+import { useSitePhotosState } from "@/lib/sitePhotos";
+import { useHydrated } from "@/lib/useHydrated";
+import { ChristmasGreeting, ChristmasScene } from "@/components/ChristmasGreeting";
+import christmas from "@/components/ChristmasGreeting.module.css";
+import { SoundButton, useScrapbookSound } from "@/components/ScrapbookSound";
 
 
 /* ─── Story Sequence Data ─────────────────────────────────────── */
 interface StoryStep {
   text: string;
   image: string;
+  christmas?: boolean;
 }
 
 const STORY_STEPS: StoryStep[] = [
   { text: "Hello babi...", image: "" },
-  { text: "Merry Christmas, babi.", image: "/memory1.jpg" },
+  { text: "Merry Christmas, babi.", image: "/memory1.jpg", christmas: true },
   { text: "Narealize ko, na ang dami na nating memories together...", image: "/memory2.jpg" },
   { text: "Andun yung kulitan, labing-labing, and syempre pati mga away ehe xd lol lmao", image: "/memory3.jpg" },
   { text: "at syempre, mas dadami pa yun. Kaya ginawa ko ito para sa atin...", image: "/memory4.jpg" },
@@ -104,13 +110,12 @@ function SectionDivider({ label }: { label: string }) {
 export default function Home() {
   const reduceMotion = useReducedMotion();
   /* ── Storybook State ── */
-  const photos = useSitePhotos();
-  const [storyActive, setStoryActive] = useState(false);
-  const [introChecked, setIntroChecked] = useState(false);
-  useEffect(() => {
-    try { setStoryActive(localStorage.getItem("aiseil-intro-seen") !== "yes"); } catch { setStoryActive(true); }
-    setIntroChecked(true);
-  }, []);
+  const { photos, status } = useSitePhotosState();
+  const { playCue } = useScrapbookSound();
+  const introChecked = useHydrated();
+  const [storyActive, setStoryActive] = useState(() => {
+    try { return localStorage.getItem("aiseil-intro-seen") !== "yes"; } catch { return true; }
+  });
   useEffect(() => {
     if (!introChecked || storyActive) return;
     const section = window.location.hash;
@@ -125,11 +130,16 @@ export default function Home() {
 
   /* Preload the images actually selected for the story. */
   useEffect(() => {
+    if (!storyActive || status !== "ready") return;
     STORY_STEPS.forEach((step, index) => {
       const source = readFrame(photos[`story-${index}`] || step.image).src;
-      if (source) { const img = new Image(); img.src = source; }
+      if (source) {
+        const img = new Image();
+        img.fetchPriority = index === 1 ? "high" : "low";
+        img.src = source;
+      }
     });
-  }, [photos]);
+  }, [photos, status, storyActive]);
 
   useEffect(() => {
     if (!storyActive || !isTyping) return;
@@ -161,9 +171,10 @@ export default function Home() {
       setDisplayedText(STORY_STEPS[currentStep].text);
       setIsTyping(false);
     } else {
-      // Advance to next step
+      const next = STORY_STEPS[currentStep + 1];
+      if (next.christmas) playCue("chime");
       setDisplayedText("");
-      setIsTyping(true);
+      setIsTyping(!next.christmas);
       setCurrentStep((prev) => prev + 1);
     }
   };
@@ -177,46 +188,65 @@ export default function Home() {
     setStoryActive(true);
   };
 
-  const { src: image, frame } = readFrame(photos[`story-${currentStep}`] || STORY_STEPS[currentStep].image);
+  const { src: image, frame } = readFrame(photos[`story-${currentStep}`] ||
+    (status === "ready" ? STORY_STEPS[currentStep].image : ""));
   const currentStepData = { ...STORY_STEPS[currentStep], image };
+  const darkSlide = currentStep > 0 || !!image;
 
   return (
     <>
       {/* ── CINEMATIC STORYBOOK INTRO OVERLAY ─────────────────── */}
       <AnimatePresence>
-        {storyActive && (
+        {introChecked && storyActive && (
           <motion.div
             key="storybook-intro"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0, scale: 1.03 }}
             transition={{ duration: 0.85, ease: CUBIC }}
-            onClick={handleScreenTap}
-            className="fixed inset-0 z-[100] flex flex-col items-center justify-center p-6 select-none cursor-pointer overflow-hidden bg-[#181314]"
+            className="fixed inset-0 z-[100] flex flex-col items-center justify-center p-6 select-none overflow-hidden bg-[#181314]"
           >
+            <SoundButton intro />
+            {currentStep < STORY_STEPS.length - 1 && (
+              <button
+                type="button"
+                aria-label={isTyping ? "Show full message" : "Next slide"}
+                className="absolute inset-0 z-20 cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-rose-300"
+                onClick={handleScreenTap}
+              />
+            )}
             {/* Background Images Crossfade */}
             <AnimatePresence mode="sync">
               {currentStepData.image ? (
                 <motion.div
-                  key={currentStepData.image}
+                  key={currentStep}
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
                   transition={{ duration: 1.0, ease: [0.22, 1, 0.36, 1] }}
-                  className="absolute inset-0 bg-cover bg-center"
-                  style={{ backgroundImage: `url("${currentStepData.image}")`, backgroundSize: frame.fit, backgroundPosition: position(frame), backgroundRepeat: "no-repeat", backgroundColor: "#181314" }}
-                />
+                  className={`absolute inset-0 bg-[#181314] ${currentStepData.christmas ? christmas.portrait : ""}`}
+                >
+                  <NextImage
+                    alt=""
+                    unoptimized
+                    loading="eager"
+                    width={1600}
+                    height={1200}
+                    src={currentStepData.image}
+                    className="w-full h-full"
+                    style={{ objectFit: frame.fit, objectPosition: position(frame) }}
+                  />
+                </motion.div>
               ) : (
                 <motion.div
-                  key="gradient-bg"
+                  key={darkSlide ? "night-bg" : "gradient-bg"}
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
                   transition={{ duration: 0.9 }}
                   className="absolute inset-0"
                   style={{
-                    background:
-                      "#e9e2dd",
+                    background: darkSlide ? "radial-gradient(ellipse at center, #633832, #210e19)" : "#e9e2dd",
                   }}
                 />
               )}
@@ -225,9 +255,7 @@ export default function Home() {
             {/* Dark Romantic Overlay (for photo steps) or Soft Overlay (for gradient) */}
             <div
               className={`absolute inset-0 transition-colors duration-700 ${
-                currentStepData.image
-                  ? "bg-black/60"
-                  : "bg-white/10"
+                darkSlide ? (currentStepData.christmas ? christmas.shade : "bg-black/60") : "bg-white/10"
               }`}
             />
 
@@ -235,26 +263,28 @@ export default function Home() {
             <div
               className="absolute inset-0 pointer-events-none"
               style={{
-                background: currentStepData.image
+                background: currentStepData.christmas ? undefined : darkSlide
                   ? "radial-gradient(ellipse at center, transparent 40%, rgba(0,0,0,0.7) 100%)"
                   : "radial-gradient(ellipse at center, transparent 50%, rgba(244,114,182,0.15) 100%)",
               }}
             />
 
 
+            {currentStepData.christmas && <ChristmasScene />}
+
             {/* Top Step Progress Indicator */}
-            <div className="absolute top-7 left-1/2 -translate-x-1/2 flex items-center gap-1.5 z-20">
+            <div className="absolute top-8 left-1/2 -translate-x-1/2 flex items-center gap-1.5 z-20 pointer-events-none">
               {STORY_STEPS.map((_, idx) => (
                 <div
                   key={idx}
                   className={`h-1 rounded-full transition-all duration-300 ${
                     idx === currentStep
-                      ? "w-7 bg-white"
+                      ? (darkSlide ? "w-7 bg-white" : "w-7 bg-rose-900/60")
                       : idx < currentStep
-                      ? currentStepData.image
+                      ? darkSlide
                         ? "w-2.5 bg-white/70"
                         : "w-2.5 bg-pink-600/60"
-                      : currentStepData.image
+                      : darkSlide
                       ? "w-2 bg-white/20"
                       : "w-2 bg-pink-900/15"
                   }`}
@@ -264,9 +294,11 @@ export default function Home() {
 
             {/* Story Text Box */}
             <div className="relative z-10 w-full max-w-2xl text-center px-4 flex flex-col items-center">
+              {currentStepData.christmas ? <ChristmasGreeting text={currentStepData.text} /> : (
               <h2
+                aria-label={currentStepData.text}
                 className={`text-3xl sm:text-4xl md:text-5xl font-normal leading-relaxed tracking-tight ${
-                  currentStepData.image
+                  darkSlide
                     ? "text-white drop-shadow-[0_4px_24px_rgba(0,0,0,0.7)]"
                     : "text-[#493c39]"
                 }`}
@@ -276,11 +308,12 @@ export default function Home() {
                 {isTyping && (
                   <span
                     className={`inline-block w-0.5 h-6 sm:h-9 ml-1.5 align-middle animate-pulse ${
-                      currentStepData.image ? "bg-pink-300" : "bg-[#ec4899]"
+                      darkSlide ? "bg-pink-300" : "bg-[#ec4899]"
                     }`}
                   />
                 )}
               </h2>
+              )}
 
               {/* Reveal Button on Step 7 (after 2 seconds) */}
               <AnimatePresence>
@@ -321,10 +354,10 @@ export default function Home() {
                 animate={{ opacity: [0.35, 0.85, 0.35], y: [0, 2, 0] }}
                 transition={{ duration: 2.2, repeat: Infinity, ease: "easeInOut" }}
                 className={`absolute bottom-7 left-1/2 -translate-x-1/2 text-[10.5px] font-semibold tracking-widest uppercase flex items-center gap-1.5 pointer-events-none z-20 ${
-                  currentStepData.image ? "text-white/70" : "text-pink-900/60"
+                  darkSlide ? "text-white/85" : "text-pink-900/70"
                 }`}
               >
-                <span>Tap anywhere to continue</span>
+                <span className="whitespace-nowrap">Tap anywhere to continue</span>
               </motion.div>
             )}
           </motion.div>

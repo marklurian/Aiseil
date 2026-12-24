@@ -4,6 +4,7 @@ import { motion } from "framer-motion";
 import { Heart, Sun, Moon } from "lucide-react";
 import Link from "next/link";
 import { useTheme } from "@/components/ThemeProvider";
+import { SoundButton } from "@/components/ScrapbookSound";
 
 export default function Navbar() {
   const { isDark, toggle } = useTheme();
@@ -78,6 +79,7 @@ export default function Navbar() {
 
           {/* ── Right controls ── */}
           <div className="flex items-center gap-2">
+            <SoundButton />
             {/* Dark mode toggle */}
             <motion.button
               whileHover={{ scale: 1.08 }}

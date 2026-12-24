@@ -27,6 +27,7 @@ import { useMemories } from "@/lib/useMemories";
 import { readFrame } from "@/lib/photoFrame";
 import Link from "next/link";
 import MomentDialog from "@/components/MomentDialog";
+import { useScrapbookSound } from "@/components/ScrapbookSound";
 
 /* ─── Personalisation Defaults ─────────────────────────────────── */
 const DEFAULT_NAMES = "Mark + Aiseil";
@@ -115,26 +116,6 @@ function downloadImage(dataUrl: string, filename: string) {
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
-}
-
-function playShutterSound() {
-  try {
-    const ctx = new (window.AudioContext ||
-      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = "sine";
-    osc.frequency.setValueAtTime(820, ctx.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(280, ctx.currentTime + 0.08);
-    gain.gain.setValueAtTime(0.25, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.08);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.09);
-  } catch {
-    // AudioContext blocked or unsupported, silent fallback
-  }
 }
 
 /**
@@ -498,6 +479,7 @@ function GalleryItemCard({
 
 /* ─── Main Component ──────────────────────────────────────────── */
 export default function Photobooth() {
+  const { playCue } = useScrapbookSound();
   const webcamRef = useRef<Webcam>(null);
   const abortRef = useRef(false);
   const filterRef = useRef(FILM_FILTERS[0]);
@@ -558,35 +540,27 @@ export default function Photobooth() {
   }, [paperColor]);
 
   /* ── Gallery Fetch ───────────────────────────────────────────── */
-  const fetchGallery = useCallback(async () => {
-    setLoadingGallery(true);
-    try {
-      const { data, error } = await supabase.storage.from(BUCKET).list("", {
-        sortBy: { column: "created_at", order: "desc" },
-        limit: 30,
-      });
-
-      if (!error && data) {
-        setLegacyPrints(
-          data
-            .filter((f) => f.name !== ".emptyFolderPlaceholder")
-            .map((f) => ({
-              name: f.name,
-              url: supabase.storage.from(BUCKET).getPublicUrl(f.name).data.publicUrl,
-              createdAt: f.created_at,
-            }))
-        );
-      }
-    } catch {
-      // Non-blocking fallback
-    } finally {
-      setLoadingGallery(false);
-    }
-  }, []);
-
   useEffect(() => {
-    fetchGallery();
-  }, [fetchGallery]);
+    let active = true;
+    supabase.storage.from(BUCKET).list("", {
+      sortBy: { column: "created_at", order: "desc" },
+      limit: 30,
+    }).then(({ data, error }) => {
+      if (!active || error || !data) return;
+      setLegacyPrints(data
+        .filter((f) => f.name !== ".emptyFolderPlaceholder")
+        .map((f) => ({
+          name: f.name,
+          url: supabase.storage.from(BUCKET).getPublicUrl(f.name).data.publicUrl,
+          createdAt: f.created_at,
+        })));
+    }).catch(() => {
+      // Legacy prints are optional when storage is unavailable.
+    }).finally(() => {
+      if (active) setLoadingGallery(false);
+    });
+    return () => { active = false; };
+  }, []);
 
   /* ── Render function ─────────────────────────────────────────── */
   const doRender = useCallback(
@@ -659,7 +633,7 @@ export default function Photobooth() {
   };
 
   /* ── Session: 4 auto-shots sequence ──────────────────────────── */
-  const startSession = useCallback(async () => {
+  const startSession = async () => {
     abortRef.current = false;
     const shots: string[] = [];
     setCaptures([]);
@@ -681,7 +655,7 @@ export default function Photobooth() {
       setCountdown(0);
 
       /* Snap photo */
-      playShutterSound();
+      playCue("shutter");
       const snap = webcamRef.current?.getScreenshot({ width: 1280, height: 960 });
       if (snap) {
         shots.push(snap);
@@ -711,7 +685,7 @@ export default function Photobooth() {
     if (abortRef.current) return;
     setRenderedUrl(url);
     setPhase("preview");
-  }, [doRender]);
+  };
 
   function openPublishDialog() {
     if (!renderedUrl || publishing || saveStatus === "success") return;
@@ -727,14 +701,14 @@ export default function Photobooth() {
   }, [renderedUrl, template]);
 
   /* ── Retake ──────────────────────────────────────────────────── */
-  const handleRetake = useCallback(() => {
+  const handleRetake = () => {
     abortRef.current = true;
     setPhase("idle");
     setCaptures([]);
     setRenderedUrl(null);
     setSaveStatus("idle");
     setCountdown(3);
-  }, []);
+  };
 
   /* ── Filter change ────────────────────────────────────────────── */
   const handleFilterChange = (f: (typeof FILM_FILTERS)[0]) => {
