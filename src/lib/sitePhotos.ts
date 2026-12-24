@@ -1,6 +1,12 @@
 "use client";
 import { useEffect, useState } from "react";
-import { supabase } from "@/lib/supabase";
+
+export async function loadScrapbook(): Promise<Record<string, string>> {
+  const response = await fetch("/api/scrapbook", { cache: "no-store" });
+  if (response.status === 401) window.location.replace("/");
+  if (!response.ok) throw new Error("Could not load the scrapbook");
+  return response.json();
+}
 
 export function useSitePhotos() {
   return useSitePhotosState().photos;
@@ -14,10 +20,9 @@ export function useSitePhotosState() {
     let active = true;
     async function load() {
       try {
-        const { data, error } = await supabase.from("site_photos").select("slot,url");
-        if (error) throw error;
+        const data = await loadScrapbook();
         if (active) {
-          setPhotos(Object.fromEntries((data ?? []).map((row) => [row.slot, row.url])));
+          setPhotos(data);
           setStatus("ready");
         }
       } catch {

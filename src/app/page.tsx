@@ -1,16 +1,15 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { Heart } from "lucide-react";
-import Link from "next/link";
 import NextImage from "next/image";
 import Navbar from "@/components/Navbar";
-import TimeVault from "@/components/TimeVault";
+import ScrapbookCover from "@/components/ScrapbookCover";
 import MemoriesGallery from "@/components/MemoriesGallery";
 import BucketList from "@/components/BucketList";
 import SakuraPetals from "@/components/SakuraPetals";
-import { readFrame, position } from "@/lib/photoFrame";
+import { readFrame, position, previewPhoto } from "@/lib/photoFrame";
 import { useSitePhotosState } from "@/lib/sitePhotos";
 import { useHydrated } from "@/lib/useHydrated";
 import { ChristmasGreeting, ChristmasScene } from "@/components/ChristmasGreeting";
@@ -39,78 +38,13 @@ const STORY_STEPS: StoryStep[] = [
 /* ─── Framer Motion variants ──────────────────────────────────── */
 const CUBIC: [number, number, number, number] = [0.22, 1, 0.36, 1];
 
-const heroTitle = {
-  hidden: { opacity: 0, y: 44 },
-  visible: { opacity: 1, y: 0, transition: { duration: 0.75, ease: CUBIC } },
-};
-const heroSub = {
-  hidden: { opacity: 0, y: 24 },
-  visible: {
-    opacity: 1,
-    y: 0,
-    transition: { delay: 0.22, duration: 0.65, ease: "easeOut" as const },
-  },
-};
-const heroCta = {
-  hidden: { opacity: 0, y: 18 },
-  visible: {
-    opacity: 1,
-    y: 0,
-    transition: { delay: 0.42, duration: 0.55, ease: "easeOut" as const },
-  },
-};
-
-/* ── Decorative divider ──────────────────────────────────────── */
-function SectionDivider({ label }: { label: string }) {
-  return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      whileInView={{ opacity: 1 }}
-      viewport={{ once: true }}
-      transition={{ duration: 0.5 }}
-      className="flex items-center gap-3 my-12"
-    >
-      <div
-        className="h-px flex-1"
-        style={{
-          background: "linear-gradient(90deg, transparent, var(--border-glass))",
-        }}
-      />
-      <div className="flex items-center gap-2">
-        <Heart
-          size={10}
-          fill="currentColor"
-          strokeWidth={0}
-          style={{ color: "var(--text-label)" }}
-        />
-        <span
-          className="text-[10px] uppercase tracking-[0.2em] font-semibold"
-          style={{ color: "var(--text-faint)" }}
-        >
-          {label}
-        </span>
-        <Heart
-          size={10}
-          fill="currentColor"
-          strokeWidth={0}
-          style={{ color: "var(--text-label)" }}
-        />
-      </div>
-      <div
-        className="h-px flex-1"
-        style={{
-          background: "linear-gradient(90deg, var(--border-glass), transparent)",
-        }}
-      />
-    </motion.div>
-  );
-}
-
 /* ── Page ────────────────────────────────────────────────────── */
 export default function Home() {
   const reduceMotion = useReducedMotion();
   /* ── Storybook State ── */
-  const { photos, status } = useSitePhotosState();
+  const { photos: saved, status, retry } = useSitePhotosState();
+  const [changes, setChanges] = useState<Record<string, string>>({});
+  const photos = useMemo(() => ({ ...saved, ...changes }), [saved, changes]);
   const { playCue } = useScrapbookSound();
   const introChecked = useHydrated();
   const [storyActive, setStoryActive] = useState(() => {
@@ -122,7 +56,7 @@ export default function Home() {
     if (section === "#memories" || section === "#bucket-list") {
       document.getElementById(section.slice(1))?.scrollIntoView();
     }
-  }, [introChecked, storyActive]);
+  }, [introChecked, storyActive, status]);
   const [currentStep, setCurrentStep] = useState(0);
   const [displayedText, setDisplayedText] = useState("");
   const [isTyping, setIsTyping] = useState(true);
@@ -131,15 +65,12 @@ export default function Home() {
   /* Preload the images actually selected for the story. */
   useEffect(() => {
     if (!storyActive || status !== "ready") return;
-    STORY_STEPS.forEach((step, index) => {
-      const source = readFrame(photos[`story-${index}`] || step.image).src;
-      if (source) {
-        const img = new Image();
-        img.fetchPriority = index === 1 ? "high" : "low";
-        img.src = source;
-      }
-    });
-  }, [photos, status, storyActive]);
+    const index = currentStep + 1;
+    const step = STORY_STEPS[index];
+    if (!step) return;
+    const img = new Image();
+    img.src = previewPhoto(readFrame(photos[`story-${index}`] || step.image).src, "story");
+  }, [photos, status, storyActive, currentStep]);
 
   useEffect(() => {
     if (!storyActive || !isTyping) return;
@@ -190,7 +121,7 @@ export default function Home() {
 
   const { src: image, frame } = readFrame(photos[`story-${currentStep}`] ||
     (status === "ready" ? STORY_STEPS[currentStep].image : ""));
-  const currentStepData = { ...STORY_STEPS[currentStep], image };
+  const currentStepData = { ...STORY_STEPS[currentStep], image: previewPhoto(image, "story") };
   const darkSlide = currentStep > 0 || !!image;
 
   return (
@@ -207,6 +138,9 @@ export default function Home() {
             className="fixed inset-0 z-[100] flex flex-col items-center justify-center p-6 select-none overflow-hidden bg-[#181314]"
           >
             <SoundButton intro />
+            <form action="/api/lock" method="post" className="intro-lock">
+              <button type="submit" className="scrapbook-lock" aria-label="Lock scrapbook">Lock</button>
+            </form>
             {currentStep < STORY_STEPS.length - 1 && (
               <button
                 type="button"
@@ -400,107 +334,10 @@ export default function Home() {
       <Navbar />
 
       <main className="relative z-10 flex flex-col min-h-screen px-4 sm:px-6">
-        {/* ── HERO SECTION ──────────────────────────────────────── */}
-        <section
-          className="flex flex-col items-center justify-center text-center pt-36 pb-12"
-          aria-labelledby="hero-heading"
-        >
-          {/* Eyebrow tag & Replay Story Button */}
-          <div className="flex items-center gap-2 mb-6">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.82 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ duration: 0.5, ease: "backOut" }}
-              className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-[11px] font-semibold uppercase tracking-widest"
-              style={{
-                background: "var(--bg-tag)",
-                border: "1px solid var(--border-glass)",
-                boxShadow: "0 2px 14px rgba(249,168,212,0.12)",
-                color: "var(--text-body)",
-              }}
-            >
-
-              A Christmas gift for Aiseil
-
-            </motion.div>
-
-            <button
-              type="button"
-              onClick={handleReplayStory}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[10.5px] font-semibold text-pink-600 dark:text-pink-300 bg-pink-100/60 dark:bg-pink-950/40 border border-pink-200/60 hover:scale-104 transition-all"
-              title="Replay the Christmas story"
-            >
-
-              Replay Intro
-            </button>
-          </div>
-
-          {/* H1 */}
-          <motion.h1
-            id="hero-heading"
-            variants={heroTitle}
-            initial="hidden"
-            animate="visible"
-            className="text-5xl sm:text-6xl md:text-[4.5rem] font-bold leading-[1.08] tracking-tight"
-            style={{
-              fontFamily: "'Playfair Display', serif",
-              color: "var(--text-heading-hero)",
-            }}
-          >
-            Every moment
-            <br />
-            <span
-              className="italic"
-              style={{
-                background:
-                  "var(--text-heading)",
-                WebkitBackgroundClip: "text",
-                WebkitTextFillColor: "transparent",
-                backgroundClip: "text",
-              }}
-            >
-              with you
-            </span>
-          </motion.h1>
-
-          {/* Decorative serif quote */}
-          <motion.p
-            variants={heroSub}
-            initial="hidden"
-            animate="visible"
-            className="mt-5 max-w-md text-base sm:text-[1.05rem] font-light leading-relaxed"
-            style={{ color: "var(--text-muted)" }}
-          >
-            A little place for our favorite memories, and all the ones we have yet to make.
-          </motion.p>
-
-          {/* CTA buttons */}
-          <motion.div
-            variants={heroCta}
-            initial="hidden"
-            animate="visible"
-            className="mt-8 flex items-center gap-3 flex-wrap justify-center"
-          >
-            <a className="keepsake-button album-cover" href="#memories">Explore our memories</a>
-
-            <Link className="keepsake-button booth-ticket" href="/photobooth">Open photobooth</Link>
-          </motion.div>
-
-          {/* Time Together counter */}
-          <TimeVault />
-        </section>
-
-        {/* ── SECTION DIVIDER: MEMORIES ─────────────────────────── */}
-        <SectionDivider label="Our Scrapbook Gallery" />
-
-        {/* ── MEMORIES GALLERY (MASONRY GRID) ──────────────────── */}
-        <MemoriesGallery />
-
-        {/* ── SECTION DIVIDER: BUCKET LIST ──────────────────────── */}
-        <SectionDivider label="Adventures & Dreams" />
-
-        {/* ── BUCKET LIST (SCRAPBOOK BOARD) ────────────────────── */}
-        <BucketList />
+        <ScrapbookCover photos={photos} replay={handleReplayStory} />
+        <MemoriesGallery photos={photos} status={status} retry={retry}
+          onChange={rows => setChanges(current => ({ ...current, ...rows }))} />
+        {status === "ready" && <BucketList photos={photos} />}
 
         {/* ── FOOTER ───────────────────────────────────────────── */}
         <footer className="mt-auto pb-10 pt-16 text-center">

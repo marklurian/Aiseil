@@ -17,9 +17,9 @@ export default function Navbar() {
       className="fixed top-0 left-0 right-0 z-50"
       aria-label="Main navigation"
     >
-      <div className="mx-auto max-w-5xl px-5 py-4">
+      <div className="mx-auto max-w-6xl px-3 sm:px-6 py-3">
         <div
-          className="rounded-2xl px-5 py-3 flex items-center justify-between"
+          className="rounded-2xl px-4 sm:px-5 py-2.5 flex flex-wrap items-center justify-between"
           style={{
             background: "var(--nav-bg)",
             backdropFilter: "blur(20px)",
@@ -54,7 +54,7 @@ export default function Navbar() {
           </Link>
 
           {/* ── Nav links ── */}
-          <div className="hidden sm:flex items-center gap-0.5">
+          <div className="flex max-md:order-last max-md:w-full max-md:justify-around max-md:pt-1 items-center gap-0.5">
             {[
               { label: "Memories", href: "/#memories" },
               { label: "Bucket List", href: "/#bucket-list" },
@@ -63,7 +63,7 @@ export default function Navbar() {
               <Link
                 key={item.label}
                 href={item.href}
-                className="px-3.5 py-1.5 text-sm font-medium rounded-xl transition-all duration-200"
+                className="px-1.5 sm:px-3.5 py-2 text-[.8rem] sm:text-sm font-medium rounded-xl transition-all duration-200"
                 style={{ color: "var(--text-nav-link)" }}
                 onMouseEnter={(e) =>
                   (e.currentTarget.style.background = "var(--nav-link-hover)")
@@ -104,6 +104,9 @@ export default function Navbar() {
                 {isDark ? <Sun size={15} /> : <Moon size={15} />}
               </motion.div>
             </motion.button>
+            <form action="/api/lock" method="post">
+              <button type="submit" className="scrapbook-lock" aria-label="Lock scrapbook">Lock</button>
+            </form>
 
           </div>
         </div>

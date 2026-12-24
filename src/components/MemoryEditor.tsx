@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { photoPath } from "@/lib/photoFrame";
 import { useMemories, type Memory } from "@/lib/useMemories";
 
 export default function MemoryEditor({ photos, onChanged }: { photos: Record<string,string>; onChanged: (slot: string, value: string) => void }) {
@@ -25,7 +26,7 @@ export default function MemoryEditor({ photos, onChanged }: { photos: Record<str
         const path = `${draft.slot}/${crypto.randomUUID()}`;
         const upload = await supabase.storage.from("site-photos").upload(path, file, { contentType: file.type });
         if (upload.error) throw upload.error;
-        const url = supabase.storage.from("site-photos").getPublicUrl(path).data.publicUrl;
+        const url = photoPath(path);
         const result = await supabase.from("site_photos").upsert({ slot: draft.slot, url, updated_at: new Date().toISOString() });
         if (result.error) throw result.error;
         onChanged(draft.slot, url);

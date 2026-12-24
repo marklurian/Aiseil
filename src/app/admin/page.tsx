@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "@/lib/supabase";
-import { readFrame, position } from "@/lib/photoFrame";
+import { readFrame, position, photoPath } from "@/lib/photoFrame";
 import MemoryEditor from "@/components/MemoryEditor";
 import { useMemories } from "@/lib/useMemories";
 import PhotoFramer from "@/components/PhotoFramer";
@@ -39,7 +39,7 @@ export default function AdminPage() {
     const path = `${slot}/${crypto.randomUUID()}`;
     const {error: uploadError} = await supabase.storage.from('site-photos').upload(path, file, {contentType:file.type, cacheControl:'3600'});
     if (uploadError) { setMessage(uploadError.message); setBusy(''); return; }
-    const url = supabase.storage.from('site-photos').getPublicUrl(path).data.publicUrl;
+    const url = photoPath(path);
     const {error} = await supabase.from('site_photos').upsert({slot,url,updated_at:new Date().toISOString()});
     if (error) setMessage(error.message); else { setUpdates(prev => ({...prev,[slot]:url})); setMessage('Photo updated.'); }
     setBusy('');

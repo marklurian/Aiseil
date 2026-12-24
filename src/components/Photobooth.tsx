@@ -21,8 +21,7 @@ import {
   Palette,
   Type,
 } from "lucide-react";
-import { supabase, BUCKET } from "@/lib/supabase";
-import { useSitePhotos } from "@/lib/sitePhotos";
+import { useSitePhotosState } from "@/lib/sitePhotos";
 import { useMemories } from "@/lib/useMemories";
 import { readFrame } from "@/lib/photoFrame";
 import Link from "next/link";
@@ -498,10 +497,9 @@ export default function Photobooth() {
   const [activeFilter, setActiveFilter] = useState(FILM_FILTERS[0]);
   const [paperColor, setPaperColor] = useState("#faf7f2");
   const [customQuote, setCustomQuote] = useState(DEFAULT_QUOTE);
-  const [legacyPrints, setLegacyPrints] = useState<GalleryPhoto[]>([]);
   const [publishing, setPublishing] = useState<{ id: string; file: File; preview: string } | null>(null);
   const [publishedRows, setPublishedRows] = useState<Record<string, string>>({});
-  const savedPhotos = useSitePhotos();
+  const { photos: savedPhotos, status, retry } = useSitePhotosState();
   const photos = { ...savedPhotos, ...publishedRows };
   const gallery = [
     ...useMemories(photos).filter((memory) => memory.source === "photobooth").map((memory) => ({
@@ -509,9 +507,8 @@ export default function Photobooth() {
       url: readFrame(photos[memory.slot] || memory.src).src,
       createdAt: memory.createdAt,
     })),
-    ...legacyPrints,
   ].sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? "")).slice(0, 30);
-  const [loadingGallery, setLoadingGallery] = useState(true);
+  const loadingGallery = status === "loading";
   const [cameraReady, setCameraReady] = useState(false);
   const [cameraError, setCameraError] = useState(false);
   const [saveStatus, setSaveStatus] = useState<"idle" | "success">("idle");
@@ -538,29 +535,6 @@ export default function Photobooth() {
   useEffect(() => {
     paperColorRef.current = paperColor;
   }, [paperColor]);
-
-  /* ── Gallery Fetch ───────────────────────────────────────────── */
-  useEffect(() => {
-    let active = true;
-    supabase.storage.from(BUCKET).list("", {
-      sortBy: { column: "created_at", order: "desc" },
-      limit: 30,
-    }).then(({ data, error }) => {
-      if (!active || error || !data) return;
-      setLegacyPrints(data
-        .filter((f) => f.name !== ".emptyFolderPlaceholder")
-        .map((f) => ({
-          name: f.name,
-          url: supabase.storage.from(BUCKET).getPublicUrl(f.name).data.publicUrl,
-          createdAt: f.created_at,
-        })));
-    }).catch(() => {
-      // Legacy prints are optional when storage is unavailable.
-    }).finally(() => {
-      if (active) setLoadingGallery(false);
-    });
-    return () => { active = false; };
-  }, []);
 
   /* ── Render function ─────────────────────────────────────────── */
   const doRender = useCallback(
@@ -1353,6 +1327,8 @@ export default function Photobooth() {
               <div className="flex justify-center py-4">
                 <Loader2 size={16} className="animate-spin" style={{ color: "var(--text-faint)" }} />
               </div>
+            ) : status === "error" ? (
+              <button type="button" onClick={retry}>Couldn’t load your prints. Try again</button>
             ) : gallery.length === 0 ? (
               <div
                 className="flex flex-col items-center gap-2 py-5 rounded-2xl"

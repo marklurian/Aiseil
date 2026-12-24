@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { useEffect, useRef, useState } from "react";
+import { motion } from "framer-motion";
 import {
   Heart,
   X,
@@ -9,66 +9,50 @@ import {
   MapPin,
 } from "lucide-react";
 import Link from "next/link";
-import { readFrame, position } from "@/lib/photoFrame";
+import { readFrame, position, previewPhoto } from "@/lib/photoFrame";
 import { useMemories, type Memory } from "@/lib/useMemories";
-import { useSitePhotosState } from "@/lib/sitePhotos";
+import type { useSitePhotosState } from "@/lib/sitePhotos";
 import MomentDialog from "@/components/MomentDialog";
 
-export default function MemoriesGallery() {
-  const { photos: savedPhotos, status, retry } = useSitePhotosState();
-  const [changes, setChanges] = useState<Record<string, string>>({});
-  const photos = { ...savedPhotos, ...changes };
+type Props = ReturnType<typeof useSitePhotosState> & {
+  onChange: (changes: Record<string, string>) => void;
+};
+export default function MemoriesGallery({ photos, status, retry, onChange }: Props) {
   const memories = useMemories(photos);
   const [editing, setEditing] = useState<Memory | "new" | null>(null);
   const [notice, setNotice] = useState("");
   const [selected, setSelected] = useState<Memory | null>(null);
-  const [liked, setLiked] = useState<Record<string, boolean>>({});
+  const viewer = useRef<HTMLDialogElement>(null);
+  const index = memories.findIndex(item => item.slot === selected?.slot);
+  function turnPage(direction: number) {
+    setSelected(memories[(index + direction + memories.length) % memories.length]);
+    viewer.current?.scrollTo(0, 0);
+  }
+  useEffect(() => {
+    if (selected && !viewer.current?.open) viewer.current?.showModal();
+  }, [selected]);
+  const [liked, setLiked] = useState<Record<string, boolean>>(() => {
+    try { return JSON.parse(localStorage.getItem("aiseil-favorites") || "{}") ?? {}; }
+    catch { return {}; }
+  });
 
   const toggleLike = (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    setLiked((prev) => ({ ...prev, [id]: !prev[id] }));
+    const next = { ...liked, [id]: !liked[id] };
+    setLiked(next);
+    try { localStorage.setItem("aiseil-favorites", JSON.stringify(next)); } catch {}
   };
 
   return (
     <section
       id="memories"
-      className="mx-auto w-full max-w-5xl scroll-mt-24 pt-10 pb-20 px-2"
+      className="mx-auto w-full max-w-5xl scroll-mt-28 pt-10 pb-16 px-2"
       aria-label="Our Memories Gallery"
     >
       {/* ── Section Header ── */}
       <div className="flex flex-col items-center text-center mb-10">
-        <motion.div
-          initial={{ opacity: 0, scale: 0.85 }}
-          whileInView={{ opacity: 1, scale: 1 }}
-          viewport={{ once: true }}
-          className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full text-[11px] font-semibold uppercase tracking-widest mb-3"
-          style={{
-            background: "var(--bg-tag)",
-            border: "1px solid var(--border-glass)",
-            color: "var(--text-label)",
-          }}
-        >
-
-          Polaroid Collection
-
-        </motion.div>
-
-        <h2
-          className="text-3xl sm:text-4xl font-bold tracking-tight"
-          style={{
-            fontFamily: "'Playfair Display', serif",
-            color: "var(--text-heading)",
-          }}
-        >
-          Moments Frozen in Time
-        </h2>
-        <p
-          className="mt-2 text-xs sm:text-sm font-light max-w-md"
-          style={{ color: "var(--text-muted)" }}
-        >
-          Scattered polaroids from our favorite dates, sunny mornings, and late-night adventures together.
-        </p>
-
+        <p className="chapter-label">Chapter one</p>
+        <h2 className="chapter-title">Our memories</h2>
         <div className="moment-gallery-actions">
           <button type="button" className="keepsake-button album-cover" disabled={status !== "ready"} onClick={() => setEditing("new")}>
             Add moments
@@ -114,7 +98,7 @@ export default function MemoriesGallery() {
                     borderLeft: "2px dashed rgba(0,0,0,0.12)",
                     borderRight: "2px dashed rgba(0,0,0,0.12)",
                     boxShadow: "0 2px 5px rgba(0,0,0,0.06)",
-                    transform: "translateX(-50%) rotate(-1deg)",
+                    transform: "rotate(-1deg)",
                   }}
                 />
 
@@ -122,7 +106,7 @@ export default function MemoriesGallery() {
                 <div className="relative w-full rounded-xl overflow-hidden aspect-[4/3] bg-pink-50/50">
                   <button className="moment-photo-open" type="button"
                     aria-label={`View ${item.caption}`} onClick={() => setSelected(item)}>
-                    <img src={src} alt="" style={{ objectPosition: position(frame), objectFit: frame.fit }}
+                    <img src={previewPhoto(src, "card")} alt="" style={{ objectPosition: position(frame), objectFit: frame.fit }}
                       className="w-full h-full" loading="lazy" />
                   </button>
                   <div className="moment-photo-actions">
@@ -161,13 +145,13 @@ export default function MemoriesGallery() {
                     >
                       {item.caption}
                     </h3>
-                    <span className="text-[10px] font-medium text-pink-500/80 dark:text-pink-400/80 flex-shrink-0">
+                    <span className="text-xs font-medium text-rose-800 dark:text-rose-200 text-right">
                       {item.date}
                     </span>
                   </div>
 
                   {item.location && (
-                    <div className="flex items-center gap-1 text-[10.5px] text-neutral-400 dark:text-neutral-500 mt-0.5">
+                    <div className="flex items-center gap-1 text-xs text-neutral-600 dark:text-neutral-300 mt-0.5">
                       <MapPin size={10} />
                       <span>{item.location}</span>
                     </div>
@@ -180,13 +164,13 @@ export default function MemoriesGallery() {
       </div>}
 
       {/* ── Fullscreen Polaroid Modal ── */}
-      <AnimatePresence>
         {selected && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md"
+          <dialog ref={viewer} className="memory-viewer" aria-label="Memory viewer"
+            onCancel={() => setSelected(null)}
+            onKeyDown={event => {
+              if (event.key === "ArrowLeft") turnPage(-1);
+              if (event.key === "ArrowRight") turnPage(1);
+            }}
             onClick={() => setSelected(null)}
           >
             <motion.div
@@ -194,7 +178,7 @@ export default function MemoriesGallery() {
               animate={{ scale: 1, opacity: 1, rotate: 0 }}
               exit={{ scale: 0.9, opacity: 0 }}
               transition={{ type: "spring", damping: 25, stiffness: 280 }}
-              className="relative max-w-xl w-full bg-white dark:bg-neutral-900 rounded-3xl p-4 sm:p-6 shadow-2xl flex flex-col overflow-hidden"
+              className="relative w-full bg-white dark:bg-neutral-900 rounded-xl p-4 sm:p-6 flex flex-col"
               onClick={(e) => e.stopPropagation()}
               style={{
                 border: "1px solid rgba(244, 114, 182, 0.3)",
@@ -205,7 +189,7 @@ export default function MemoriesGallery() {
               <button
                 type="button"
                 onClick={() => setSelected(null)}
-                className="absolute top-4 right-4 z-10 w-8 h-8 rounded-full bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 flex items-center justify-center text-neutral-700 dark:text-neutral-200 transition-colors"
+                className="absolute top-5 right-5 sm:top-8 sm:right-8 z-10 w-10 h-10 rounded-full bg-neutral-100 dark:bg-neutral-800 hover:bg-neutral-200 dark:hover:bg-neutral-700 flex items-center justify-center text-neutral-700 dark:text-neutral-200 transition-colors"
                 aria-label="Close memory modal"
               >
                 <X size={16} />
@@ -214,14 +198,15 @@ export default function MemoriesGallery() {
               {/* Photo */}
               <div className="w-full rounded-2xl overflow-hidden bg-neutral-100 dark:bg-neutral-800 shadow-inner">
                 <img
-                  src={readFrame(photos[selected.slot] || selected.src).src}
+                  key={selected.slot}
+                  src={previewPhoto(readFrame(photos[selected.slot] || selected.src).src, "story")}
                   alt={selected.caption}
                   className="w-full max-h-[58vh] object-contain"
                 />
               </div>
 
               {/* Memory Story */}
-              <div className="mt-4 flex flex-col gap-1.5 px-1">
+              <div className="mt-4 flex flex-col gap-1.5 px-1" aria-live="polite">
                 <div className="flex items-center justify-between">
                   <h3
                     className="text-xl font-bold text-neutral-900 dark:text-neutral-100"
@@ -247,17 +232,21 @@ export default function MemoriesGallery() {
                   </p>
                 )}
               </div>
+              {memories.length > 1 && <div className="memory-turn">
+                <button type="button" onClick={() => turnPage(-1)}>← Previous</button>
+                <span>{index + 1} / {memories.length}</span>
+                <button type="button" onClick={() => turnPage(1)}>Next →</button>
+              </div>}
             </motion.div>
-          </motion.div>
+          </dialog>
         )}
-      </AnimatePresence>
       {editing && (
         <MomentDialog
           memory={editing === "new" ? undefined : editing}
           photo={editing === "new" ? undefined : photos[editing.slot] || editing.src}
           close={() => setEditing(null)}
           onSaved={(rows, message) => {
-            setChanges((current) => ({ ...current, ...rows }));
+            onChange(rows);
             setNotice(message);
           }}
         />

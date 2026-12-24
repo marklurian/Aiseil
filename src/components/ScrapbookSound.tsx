@@ -67,14 +67,20 @@ export default function ScrapbookSound({ children }: { children: React.ReactNode
     }
     function sync(event: StorageEvent) {
       if (event.key === preference) applyMute(event.newValue === "yes");
+      if (event.key === "aiseil-lock") window.location.replace("/");
+    }
+    function restore(event: PageTransitionEvent) {
+      if (event.persisted) window.location.reload();
     }
     document.addEventListener("click", interact, true);
     document.addEventListener("visibilitychange", visibility);
     window.addEventListener("storage", sync);
+    window.addEventListener("pageshow", restore);
     return () => {
       document.removeEventListener("click", interact, true);
       document.removeEventListener("visibilitychange", visibility);
       window.removeEventListener("storage", sync);
+      window.removeEventListener("pageshow", restore);
     };
   }, [applyMute, inStudio, pause, startMusic]);
 

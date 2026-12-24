@@ -1,5 +1,6 @@
 @import url("https://fonts.googleapis.com/css2?family=Alex+Brush&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400;1,600&family=Inter:wght@300;400;500;600&display=swap");
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 /* ─── Light mode tokens ─────────────────────────────────────── */
 :root {
@@ -229,13 +230,6 @@ html.dark {
 .memory-editor > button { margin: 1rem 0; }
 .memory-list { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
 .memory-editor textarea { border: 1px solid var(--border-input); border-radius: .5rem; padding: .7rem; background: var(--bg-input); color: var(--text-body); }
-.unlock-screen { min-height: 100dvh; display: grid; place-items: center; padding: 1.5rem; background: radial-gradient(circle at top, #3f1a2b, #130b13 70%); color: #f8e9e9; }
-.unlock-card { width: min(100%, 26rem); text-align: center; padding: 2.5rem; border: 1px solid #755262; border-radius: 1.25rem; background: #201019; }
-.unlock-card h1 { font: 2.8rem 'Playfair Display', serif; margin: .7rem 0; }
-.unlock-card form { display: grid; text-align: left; gap: .6rem; margin: 1.8rem 0; }
-.unlock-card input { background: #fff; color: #24151a; padding: .8rem; border-radius: .5rem; }
-.unlock-card button { background: #9d6675; color: white; padding: .8rem 1rem; border-radius: .5rem; cursor: pointer; }
-.unlock-hint, .unlock-eyebrow { color: #dfb8c3; }
 .sakura-flower { animation: sakura-drift 9s linear infinite; will-change: transform, opacity; }
 .sakura-sway { display: block; animation: sakura-sway 3.5s ease-in-out infinite alternate; }
 @keyframes sakura-drift {
@@ -477,3 +471,91 @@ html.dark {
 .moment-loading { min-height: 12rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem; color: var(--text-muted); text-align: center; }
 .moment-loading button { padding: .6rem 1rem; border: 1px solid var(--border-glass); border-radius: .5rem; background: var(--bg-glass); color: var(--text-body); cursor: pointer; }
 .keepsake-button:disabled { opacity: .55; cursor: wait; }
+.memory-viewer { margin: auto; width: min(39rem, 94vw); max-height: 92dvh; overflow: auto; overscroll-behavior: contain; background: var(--bg-glass); border-radius: .85rem; color: var(--text-body); }
+.memory-viewer::backdrop { background: #170811da; }
+html:has(.memory-viewer[open]) { overflow: hidden; }
+.memory-viewer button { cursor: pointer; }
+.memory-turn { display: flex; align-items: center; justify-content: space-between; gap: .3rem; margin-top: 1rem; padding-top: .6rem; border-top: 1px solid var(--border-glass); font-size: .84rem; }
+.memory-turn button { padding: .75rem .3rem; font-weight: 600; }
+.memory-turn span { font-variant-numeric: tabular-nums; color: var(--text-muted); }
+
+/* The album cover and chapter headings share the same ink and paper. */
+:root {
+  --bg-body-from: #fffaf1;
+  --bg-body-mid: #f9f1e8;
+  --bg-body-to: #f7e9e1;
+  --text-heading-hero: #4d2430;
+  --text-heading: #6d283c;
+  --text-label: #8b414d;
+  --text-muted: #725951;
+  --text-nav-link: #643c43;
+  --nav-bg: #fffaf1f2;
+}
+html.dark {
+  --text-heading-hero: #fff2e2;
+  --text-heading: #fbe5df;
+  --text-label: #efb0af;
+  --text-muted: #d4b9b6;
+  --text-nav-link: #efd1cf;
+}
+.scrapbook-lock {
+  padding: .5rem .8rem; font-size: .8rem; font-weight: 600; cursor: pointer;
+  border: 1px solid var(--border-glass); background: var(--bg-pill-inactive); color: var(--text-body); border-radius: .75rem;
+}
+.scrapbook-lock:hover { text-decoration: underline; text-underline-offset: .2rem; }
+.intro-lock { position: absolute; left: 1.2rem; top: max(1rem,env(safe-area-inset-top)); z-index: 30; }
+.intro-lock button { background: #241315ab; color: #fff8ee; border-color: #fff6df52; border-radius: 2rem; height: 2.5rem; }
+.album-cover-page {
+  margin: 0 auto; width: min(100%, 65rem); padding: clamp(8.6rem, 16vh, 12rem) 1rem 2rem;
+  display: grid; grid-template-columns: 1.18fr 1fr; gap: 2rem; align-items: center;
+}
+.chapter-label { color: var(--text-label); font-size: .7rem; text-transform: uppercase; font-weight: 600; letter-spacing: .19em; }
+.chapter-title { margin-top: .5rem; font: 500 clamp(2.5rem, 5vw, 3.6rem)/1.14 "Playfair Display", Georgia, serif; letter-spacing: -.04em; color: var(--text-heading-hero); }
+.chapter-note, .cover-letter { margin-top: .8rem; font-size: .97rem; color: var(--text-muted); line-height: 1.6; }
+.cover-copy h1 { font: 500 clamp(3rem, 5.45vw, 5rem)/1.06 "Playfair Display", Georgia, serif; color: var(--text-heading-hero); margin: 1.25rem 0 .55rem; letter-spacing: -.055em; }
+.cover-copy em { display: block; color: var(--text-label); font: 1.32em/1.05 "Alex Brush", Georgia, serif; letter-spacing: -.025em; }
+.cover-letter { max-width: 24rem; font-size: 1.02rem; }
+.cover-links { display: flex; gap: .8rem; margin: 1.6rem 0 .8rem; }
+.cover-replay { display: inline-flex; align-items: center; gap: .38rem; font-size: .85rem; font-weight: 500; color: var(--text-nav-link); cursor: pointer; padding: .5rem .3rem; }
+.cover-replay span { font: 1.35rem/1 Georgia, serif; transition: transform .4s; }
+.cover-replay:hover span { transform: rotate(-70deg); }
+.cover-photos { position: relative; width: 100%; max-width: 29rem; aspect-ratio: 1.15; margin: auto; }
+.cover-print {
+  display: block; position: absolute; width: 78%; padding: 3% 3% 10%; top: 4%; left: 4%;
+  background: #fffaf0; box-shadow: 0 12px 28px #3e0f242e, 0 2px 5px #41162a1c;
+  transform: rotate(-11deg); transition: transform .35s ease; border-radius: .15rem;
+}
+.cover-print:last-child { transform: rotate(7deg); left: 16%; top: 15%; }
+.cover-print:last-child::before {
+  content: ""; position: absolute; top: -4%; left: 32%; width: 36%; height: 10%; transform: rotate(-6deg);
+  background: repeating-linear-gradient(45deg,#d7ae87bd 0 4px,#e2bf97bd 4px 8px);
+}
+.cover-print img { aspect-ratio: 4 / 3; width: 100%; height: auto; }
+.cover-print span { position: absolute; left: 0; right: 0; bottom: 1%; text-align: center; color: #742e40; font: clamp(1.6rem,2.4vw,2.25rem)/1.2 "Alex Brush",Georgia,serif; }
+.cover-monogram { aspect-ratio: 1.2; display: grid; place-items: center; font: 4rem "Alex Brush",Georgia,serif; color: #842b45; }
+@media (hover:hover) and (prefers-reduced-motion:no-preference) {
+  .cover-photos:hover .cover-print:first-child { transform: rotate(-14deg) translateY(-4%); }
+  .cover-photos:hover .cover-print:last-child { transform: rotate(3deg) translateY(-2%); }
+}
+section[aria-label="Time we have been together"] {
+  margin: 1rem auto 3rem; width: min(100%, 64rem); padding: 2.2rem 0;
+  border-block: 1px solid var(--border-glass);
+}
+#memories .group { background: #fffcf6; border-radius: .35rem; }
+html.dark #memories .group { background: #281922; }
+#memories .group > .aspect-\[4\/3\] { border-radius: .15rem; }
+@media (max-width: 767px) {
+  .album-cover-page { padding: 9rem 0 1.8rem; grid-template-columns: 1fr; gap: 1.5rem; text-align: center; }
+  .cover-copy h1 { font-size: clamp(2.55rem, 11.3vw, 4rem); }
+  .cover-letter { margin: .6rem auto 0; max-width: 20rem; font-size: .94rem; }
+  .cover-links { justify-content: center; gap: .65rem; margin: 1.35rem 0 .5rem; }
+  .cover-links .keepsake-button { font-size: .85rem; padding-inline: 1.16rem; }
+  .cover-photos { width: min(85%,21rem); }
+  .cover-print span { font-size: min(5.6vw, 1.5rem); }
+  #memories, #bucket-list { scroll-margin-top: 7.5rem; }
+}
+@media (hover: none) {
+  .moment-photo-actions { top: auto; bottom: .45rem; transform: translateX(-50%); }
+  .moment-view-label,.moment-edit-tab { min-height: 2rem; }
+}
+@media (max-width: 32rem) { .intro-lock { left: .85rem; top: max(.65rem,env(safe-area-inset-top)); } }

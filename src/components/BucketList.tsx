@@ -1,15 +1,13 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Heart,
   Plus,
-  Sparkles,
   Trash2,
   Check,
-  Compass,
   Smile,
 } from "lucide-react";
 
@@ -153,46 +151,34 @@ function CardAttachment({ type }: { type: ScrapbookCard["tapeType"] }) {
   );
 }
 
-export default function BucketList() {
-  const [items, setItems] = useState<ScrapbookCard[]>(INITIAL_SCRAPBOOK_ITEMS);
-  const [loaded, setLoaded] = useState(false);
+function savedNotes(photos: Record<string, string>) {
+  const saved = new Map<string, { card: ScrapbookCard; hidden: boolean }>();
+  for (const [slot, value] of Object.entries(photos)) {
+    if (!slot.startsWith("bucket-item-")) continue;
+    try {
+      const entry = JSON.parse(value);
+      if (entry?.card && (typeof entry.card.id === "number" || typeof entry.card.id === "string") && typeof entry.card.text === "string") {
+        saved.set(String(entry.card.id), entry);
+      }
+    } catch { /* Ignore unrelated or invalid records. */ }
+  }
+  const merged = INITIAL_SCRAPBOOK_ITEMS.flatMap((card) => {
+    const entry = saved.get(String(card.id));
+    saved.delete(String(card.id));
+    return entry?.hidden ? [] : [entry?.card ?? card];
+  });
+  for (const entry of saved.values()) if (!entry.hidden) merged.push(entry.card);
+  return merged;
+}
+
+export default function BucketList({ photos }: { photos: Record<string, string> }) {
+  const [items, setItems] = useState(() => savedNotes(photos));
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [pending, setPending] = useState<{ card: ScrapbookCard; hidden: boolean } | null>(null);
   const [newText, setNewText] = useState("");
   const [selectedColorIdx, setSelectedColorIdx] = useState(0);
   const [isAdding, setIsAdding] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    async function load() {
-      const { data, error } = await supabase.from("site_photos").select("slot,url").like("slot", "bucket-item-%");
-      if (!active) return;
-      if (error) {
-        setMessage("Couldn’t load your bucket list. Refresh to try again.");
-        return;
-      }
-      const saved = new Map<string, { card: ScrapbookCard; hidden: boolean }>();
-      for (const row of data) {
-        try {
-          const entry = JSON.parse(row.url);
-          if (entry?.card && (typeof entry.card.id === "number" || typeof entry.card.id === "string") && typeof entry.card.text === "string") {
-            saved.set(String(entry.card.id), entry);
-          }
-        } catch { /* Ignore unrelated or invalid records. */ }
-      }
-      const merged = INITIAL_SCRAPBOOK_ITEMS.flatMap((card) => {
-        const entry = saved.get(String(card.id));
-        saved.delete(String(card.id));
-        return entry?.hidden ? [] : [entry?.card ?? card];
-      });
-      for (const entry of saved.values()) if (!entry.hidden) merged.push(entry.card);
-      setItems(merged);
-      setLoaded(true);
-    }
-    void load();
-    return () => { active = false; };
-  }, []);
 
   async function persist(card: ScrapbookCard, hidden: boolean) {
     setBusy(true);
@@ -244,14 +230,14 @@ export default function BucketList() {
 
   const toggleDone = (id: number | string) => {
     const item = items.find((card) => card.id === id);
-    if (!item || busy || !loaded || pending) return;
+    if (!item || busy || pending) return;
     void persist({ ...item, done: !item.done, dateCompleted: !item.done ? "Just Now!" : undefined }, false);
   };
 
   const removeItem = (id: number | string, e: React.MouseEvent) => {
     e.stopPropagation();
     const item = items.find((card) => card.id === id);
-    if (item && !busy && loaded && !pending) void persist(item, true);
+    if (item && !busy && !pending) void persist(item, true);
   };
 
   const addItem = (e: React.FormEvent) => {
@@ -280,7 +266,7 @@ export default function BucketList() {
       rotation: rotations[Math.floor(Math.random() * rotations.length)],
     };
 
-    if (!busy && loaded && !pending) void persist(newCard, false);
+    if (!busy && !pending) void persist(newCard, false);
   };
 
   const completedCount = items.filter((i) => i.done).length;
@@ -289,7 +275,7 @@ export default function BucketList() {
   return (
     <section
       id="bucket-list"
-      className="mx-auto w-full max-w-5xl py-12 px-2"
+      className="mx-auto w-full max-w-5xl scroll-mt-28 py-12 px-2"
       aria-label="Our Scrapbook Bucket List"
     >
       {pending && (
@@ -304,44 +290,16 @@ export default function BucketList() {
       {message && <p role="alert" className="bucket-message">{message}</p>}
       {/* ── Section Header ── */}
       <div className="flex flex-col items-center text-center mb-10">
-        <motion.div
-          initial={{ opacity: 0, scale: 0.85 }}
-          whileInView={{ opacity: 1, scale: 1 }}
-          viewport={{ once: true }}
-          className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full text-[11px] font-semibold uppercase tracking-widest mb-3"
-          style={{
-            background: "var(--bg-tag)",
-            border: "1px solid var(--border-glass)",
-            color: "var(--text-label)",
-          }}
-        >
-          <Compass size={12} />
-          Our Bucket List
-          <Sparkles size={11} />
-        </motion.div>
-
-        <h2
-          className="text-3xl sm:text-4xl font-bold tracking-tight"
-          style={{
-            fontFamily: "'Playfair Display', serif",
-            color: "var(--text-heading)",
-          }}
-        >
-          Scrapbook of Dreams
-        </h2>
-        <p
-          className="mt-2 text-xs sm:text-sm font-light max-w-md"
-          style={{ color: "var(--text-muted)" }}
-        >
-          Pinned sticky notes and polaroid memories of adventures we are chasing hand in hand.
-        </p>
+        <p className="chapter-label">Chapter two</p>
+        <h2 className="chapter-title">Our bucket list</h2>
+        <p className="chapter-note">Pin a dream, then stamp it when we’ve done it together.</p>
 
         {/* Progress Stamp Badge */}
         <div className="mt-5 inline-flex items-center gap-3 px-4 py-2 rounded-2xl bg-white/70 dark:bg-neutral-900/70 border border-pink-200/50 shadow-sm backdrop-blur-md">
           <div className="flex items-center gap-1.5 text-xs font-semibold text-pink-600 dark:text-pink-300">
             <Heart size={14} className="fill-pink-500 text-pink-500" />
             <span>
-              {completedCount} of {items.length} Adventures Stamped
+              {completedCount} of {items.length} stamped
             </span>
           </div>
           <div className="w-24 h-2 bg-pink-100 dark:bg-pink-950/60 rounded-full overflow-hidden">
@@ -435,14 +393,14 @@ export default function BucketList() {
                         </motion.div>
                       ) : (
                         <span className="text-[10.5px] font-medium text-neutral-400 flex items-center gap-1 group-hover:text-pink-600 transition-colors">
-                          <Check size={11} /> Click to stamp
+                          <Check size={11} /> Tap to stamp
                         </span>
                       )}
 
                       {/* Delete icon */}
                       <button
                         type="button"
-                        disabled={!loaded || busy || !!pending}
+                        disabled={busy || !!pending}
                         onClick={(e) => removeItem(item.id, e)}
                         className="opacity-0 group-hover:opacity-100 focus:opacity-100 [@media(hover:none)]:opacity-100 transition-opacity p-1 text-neutral-400 hover:text-rose-600 rounded-md hover:bg-black/5"
                         title="Remove note"
@@ -462,7 +420,7 @@ export default function BucketList() {
             {!isAdding ? (
               <button
                 type="button"
-                disabled={!loaded || busy || !!pending}
+                disabled={busy || !!pending}
                 onClick={() => setIsAdding(true)}
                 className="w-full rounded-2xl p-6 min-h-[170px] border-2 border-dashed border-pink-300/70 hover:border-pink-500 bg-pink-50/30 hover:bg-pink-50/60 transition-all flex flex-col items-center justify-center gap-2 group text-pink-700 dark:text-pink-300"
               >
@@ -520,7 +478,7 @@ export default function BucketList() {
                     </button>
                     <button
                       type="submit"
-                      disabled={!loaded || busy || !!pending}
+                      disabled={busy || !!pending}
                       className="px-3 py-1 bg-pink-500 hover:bg-pink-600 text-white rounded-xl text-xs font-semibold shadow-xs"
                     >
                       Pin Card

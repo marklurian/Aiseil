@@ -1,4 +1,4 @@
-import { frameUrl, type PhotoFrame } from "@/lib/photoFrame";
+import { frameUrl, photoPath, type PhotoFrame } from "@/lib/photoFrame";
 import { supabase } from "@/lib/supabase";
 import type { Memory } from "@/lib/useMemories";
 
@@ -15,10 +15,10 @@ export async function saveMoment(
     const path = `${memory.slot}/${crypto.randomUUID()}`;
     const { error } = await bucket.upload(path, photo.file, {
       contentType: photo.file.type,
-      cacheControl: "3600",
+      cacheControl: "0",
     });
     if (error) throw new Error(error.message);
-    src = bucket.getPublicUrl(path).data.publicUrl;
+    src = photoPath(path);
   }
 
   const changes = {
