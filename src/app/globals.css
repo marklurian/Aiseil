@@ -413,9 +413,10 @@ html.dark {
   padding: clamp(1rem, 4vw, 1.75rem);
   border: 1px solid var(--border-glass);
   border-radius: .9rem;
-  background: var(--bg-glass);
+  background: #fffaf1;
   color: var(--text-body);
 }
+html.dark .moment-dialog { background: #281922; }
 .moment-dialog::backdrop { background: rgb(25 13 19 / .75); }
 .moment-dialog header {
   display: flex;

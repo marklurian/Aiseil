@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { editorAccessError } from "@/lib/moments";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Heart,
@@ -204,8 +205,13 @@ export default function BucketList({ photos }: { photos: Record<string, string> 
       });
       setPending(null);
       if (!hidden && isAdding) { setNewText(""); setIsAdding(false); }
-    } catch {
-      setMessage("Couldn’t save this change. Check your connection and editing access, then try again.");
+    } catch (error) {
+      if (editorAccessError(error)) {
+        setPending({ card, hidden });
+        setMessage("Sign in with an editor account to save your change.");
+      } else {
+        setMessage("Couldn’t save this change. Check your connection and try again.");
+      }
     } finally { setBusy(false); }
   }
 
@@ -284,7 +290,7 @@ export default function BucketList({ photos }: { photos: Record<string, string> 
           <label>Email<input name="email" type="email" autoComplete="username" required /></label>
           <label>Password<input name="password" type="password" autoComplete="current-password" required /></label>
           <div><button type="submit" disabled={busy}>Sign in and save</button>{" "}
-          <button type="button" disabled={busy} onClick={() => setPending(null)}>Cancel</button></div>
+          <button type="button" disabled={busy} onClick={() => { setPending(null); setMessage(""); }}>Cancel</button></div>
         </form>
       )}
       {message && <p role="alert" className="bucket-message">{message}</p>}

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import PhotoFramer from "@/components/PhotoFramer";
 import { frameUrl, position, readFrame } from "@/lib/photoFrame";
-import { hideMoment, photoSizeLimit, photoTypes, saveMoment } from "@/lib/moments";
+import { editorAccess, editorAccessError, hideMoment, photoSizeLimit, photoTypes, saveMoment } from "@/lib/moments";
 import { supabase } from "@/lib/supabase";
 import type { Memory } from "@/lib/useMemories";
 
@@ -39,7 +39,7 @@ export default function MomentDialog({ close, onSaved, memory, photo, print }: P
     ? { x: 50, y: 50, fit: "contain" as const }
     : readFrame(photo ?? "").frame);
   const [framing, setFraming] = useState(false);
-  const [status, setStatus] = useState<"checking" | "locked" | "ready">("checking");
+  const [status, setStatus] = useState<"checking" | "locked" | "denied" | "ready" | "offline">("checking");
   const [busy, setBusy] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [message, setMessage] = useState("");
@@ -48,18 +48,32 @@ export default function MomentDialog({ close, onSaved, memory, photo, print }: P
 
   useEffect(() => {
     dialog.current?.showModal();
-    let active = true;
-    async function checkAccess() {
-      try {
-        const { data: { session } } = await supabase.auth.getSession();
-        if (active) setStatus(session ? "ready" : "locked");
-      } catch {
-        if (active) setStatus("locked");
-      }
-    }
-    void checkAccess();
-    return () => { active = false; };
   }, []);
+
+  useEffect(() => {
+    if (status !== "checking") return;
+    let active = true;
+    editorAccess().then(
+      access => { if (active) setStatus(access); },
+      error => { if (active) setStatus(editorAccessError(error) ? "locked" : "offline"); },
+    );
+    return () => { active = false; };
+  }, [status]);
+
+  function recheck() {
+    setMessage("");
+    setStatus("checking");
+  }
+
+  function writeFailed(error: unknown, action: "save" | "remove") {
+    if (editorAccessError(error)) {
+      setConfirmRemove(false);
+      setStatus("locked");
+      setMessage("Editing access changed. Your draft is still here. Sign in or check access again.");
+      return;
+    }
+    setMessage("Couldn’t " + action + " this moment. Your draft is still here. Please try again.");
+  }
 
   useEffect(() => () => {
     if (uploadPreview.current) URL.revokeObjectURL(uploadPreview.current);
@@ -90,7 +104,7 @@ export default function MomentDialog({ close, onSaved, memory, photo, print }: P
         password: String(form.get("password")),
       });
       if (error) throw error;
-      setStatus("ready");
+      recheck();
     } catch {
       setMessage("Couldn’t sign in. Check your email and password and try again.");
     } finally {
@@ -121,8 +135,8 @@ export default function MomentDialog({ close, onSaved, memory, photo, print }: P
       }, { file, src: preview, frame });
       onSaved(changes, print ? "Print published to the Polaroid Collection." : "Moment saved.");
       close();
-    } catch {
-      setMessage("Couldn’t save this moment. Check your connection and that your account can edit the scrapbook.");
+    } catch (error) {
+      writeFailed(error, "save");
     } finally {
       setBusy(false);
     }
@@ -136,8 +150,8 @@ export default function MomentDialog({ close, onSaved, memory, photo, print }: P
       const changes = await hideMoment(memory);
       onSaved(changes, "Moment removed from the collection.");
       close();
-    } catch {
-      setMessage("Couldn’t remove this moment. Please try again.");
+    } catch (error) {
+      writeFailed(error, "remove");
     } finally {
       setBusy(false);
     }
@@ -152,9 +166,12 @@ export default function MomentDialog({ close, onSaved, memory, photo, print }: P
       </header>
 
       {status === "checking" && <p role="status">Checking editing access…</p>}
-      {status === "locked" && (
+      {status === "offline" && <p role="alert">Couldn’t check editing access. Check your connection and try again.</p>}
+      {(status === "locked" || status === "denied") && (
         <form className="moment-signin" onSubmit={signIn}>
-          <p>Sign in with your scrapbook editing account to continue.</p>
+          {status === "denied"
+            ? <p role="alert">This account can view the scrapbook. Sign in with an editor account or check again after access is granted.</p>
+            : <p>Sign in with your scrapbook editing account to continue.</p>}
           <fieldset disabled={busy}>
             <label>Email<input name="email" type="email" autoComplete="username" required /></label>
             <label>Password<input name="password" type="password" autoComplete="current-password" required /></label>
@@ -199,6 +216,8 @@ export default function MomentDialog({ close, onSaved, memory, photo, print }: P
         </form>
       )}
       {message && <p className="moment-error" role="alert">{message}</p>}
+      {(status === "denied" || status === "offline" || (status === "locked" && message)) &&
+        <button type="button" className="moment-remove" disabled={busy} onClick={recheck}>Check access again</button>}
       {framing && <PhotoFramer label="memory photo" value={frameUrl(preview, frame)} story={false}
         close={() => setFraming(false)} save={async (value) => setFrame(readFrame(value).frame)} />}
     </dialog>
